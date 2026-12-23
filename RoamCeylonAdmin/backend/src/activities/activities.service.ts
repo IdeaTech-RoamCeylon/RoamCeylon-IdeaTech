@@ -1,5 +1,6 @@
 import {
   Injectable,
+  BadRequestException,
   NotFoundException,
   ForbiddenException,
   Logger,
@@ -7,6 +8,7 @@ import {
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateActivityDto } from './dto/create-activity.dto';
 import { UpdateActivityDto } from './dto/update-activity.dto';
+import { MAX_IMAGE_UPLOAD_BYTES } from '../common/dto/upload-image.dto';
 
 @Injectable()
 export class ActivitiesService {
@@ -67,12 +69,15 @@ export class ActivitiesService {
     });
   }
 
-  async findOneActivity(id: string) {
+  async findOneActivity(id: string, requesterId: string, isAdmin = false) {
     const activity = await this.prisma.activity.findUnique({
       where: { id },
       include: { _count: { select: { bookings: true } } },
     });
     if (!activity) throw new NotFoundException(`Activity "${id}" not found`);
+    if (!isAdmin && activity.providerId !== requesterId) {
+      throw new ForbiddenException('You do not own this activity');
+    }
     return activity;
   }
 
@@ -107,10 +112,11 @@ export class ActivitiesService {
     id: string,
     dto: UpdateActivityDto,
     requesterId: string,
+    isAdmin = false,
   ) {
     const existing = await this.prisma.activity.findUnique({ where: { id } });
     if (!existing) throw new NotFoundException(`Activity "${id}" not found`);
-    if (existing.providerId !== requesterId) {
+    if (!isAdmin && existing.providerId !== requesterId) {
       throw new ForbiddenException('You do not own this activity');
     }
 
@@ -141,10 +147,10 @@ export class ActivitiesService {
     return activity;
   }
 
-  async deleteActivity(id: string, requesterId: string) {
+  async deleteActivity(id: string, requesterId: string, isAdmin = false) {
     const existing = await this.prisma.activity.findUnique({ where: { id } });
     if (!existing) throw new NotFoundException(`Activity "${id}" not found`);
-    if (existing.providerId !== requesterId) {
+    if (!isAdmin && existing.providerId !== requesterId) {
       throw new ForbiddenException('You do not own this activity');
     }
 
@@ -153,9 +159,17 @@ export class ActivitiesService {
     return { message: `Activity "${existing.name}" deleted successfully` };
   }
 
-  async updateActivityStatus(id: string, status: string) {
+  async updateActivityStatus(
+    id: string,
+    status: string,
+    requesterId: string,
+    isAdmin = false,
+  ) {
     const existing = await this.prisma.activity.findUnique({ where: { id } });
     if (!existing) throw new NotFoundException(`Activity "${id}" not found`);
+    if (!isAdmin && existing.providerId !== requesterId) {
+      throw new ForbiddenException('You do not own this activity');
+    }
 
     const activity = await this.prisma.activity.update({
       where: { id },
@@ -223,6 +237,12 @@ export class ActivitiesService {
     const storageUrl = `https://${subdomain}.storage.${region}.nhost.run/v1/files`;
 
     const buffer = Buffer.from(base64, 'base64');
+    if (buffer.length === 0) {
+      throw new BadRequestException('Invalid or empty base64 image data');
+    }
+    if (buffer.length > MAX_IMAGE_UPLOAD_BYTES) {
+      throw new BadRequestException('Image exceeds the 10 MB size limit');
+    }
     const blob = new Blob([buffer], { type: mimeType });
 
     const formData = new FormData();

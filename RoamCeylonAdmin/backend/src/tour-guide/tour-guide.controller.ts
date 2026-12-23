@@ -14,6 +14,7 @@ import {
   HttpCode,
   HttpStatus,
 } from '@nestjs/common';
+import { IsString, IsIn } from 'class-validator';
 import type { Request } from 'express';
 import { TourGuideService } from './tour-guide.service';
 import { CreatePackageDto } from './dto/create-package.dto';
@@ -30,6 +31,19 @@ import type {
 import { NhostJwtGuard } from '../common/guards/nhost-jwt.guard';
 import { VerifiedGuard } from '../common/guards/verified.guard';
 import { NotificationsService } from '../notifications/notifications.service';
+import { UploadImageDto } from '../common/dto/upload-image.dto';
+
+class UpdatePackageStatusDto {
+  @IsString()
+  @IsIn(['active', 'draft', 'inactive'])
+  status: PackageStatus;
+}
+
+class UpdateInquiryStatusDto {
+  @IsString()
+  @IsIn(['new', 'responded', 'priority', 'closed', 'converted'])
+  status: InquiryStatus;
+}
 
 interface AuthRequest extends Request {
   user: { userId: string; role: string };
@@ -121,9 +135,11 @@ export class TourGuideController {
   }
 
   @Get('packages/:id')
-  findOnePackage(@Param('id') id: string) {
-    this.logger.log(`Fetching package ${id}`);
-    return this.tourGuideService.findOnePackage(id);
+  findOnePackage(@Param('id') id: string, @Req() req: AuthRequest) {
+    const { userId, role } = req.user;
+    const isAdmin = role === 'admin' || role === 'super_admin';
+    this.logger.log(`Guide ${userId} fetching package ${id}`);
+    return this.tourGuideService.findOnePackage(id, userId, isAdmin);
   }
 
   @UseGuards(VerifiedGuard)
@@ -141,26 +157,38 @@ export class TourGuideController {
     @Body() dto: UpdatePackageDto,
     @Req() req: AuthRequest,
   ) {
-    const { userId } = req.user;
+    const { userId, role } = req.user;
+    const isAdmin = role === 'admin' || role === 'super_admin';
     this.logger.log(`Guide ${userId} updating package ${id}`);
-    return this.tourGuideService.updatePackage(id, dto, userId);
+    return this.tourGuideService.updatePackage(id, dto, userId, isAdmin);
   }
 
   @Delete('packages/:id')
   @HttpCode(HttpStatus.OK)
   deletePackage(@Param('id') id: string, @Req() req: AuthRequest) {
-    const { userId } = req.user;
+    const { userId, role } = req.user;
+    const isAdmin = role === 'admin' || role === 'super_admin';
     this.logger.log(`Guide ${userId} deleting package ${id}`);
-    return this.tourGuideService.deletePackage(id, userId);
+    return this.tourGuideService.deletePackage(id, userId, isAdmin);
   }
 
   @Patch('packages/:id/status')
   updatePackageStatus(
     @Param('id') id: string,
-    @Body('status') status: PackageStatus,
+    @Body() dto: UpdatePackageStatusDto,
+    @Req() req: AuthRequest,
   ) {
-    this.logger.log(`Updating package ${id} status to "${status}"`);
-    return this.tourGuideService.updatePackageStatus(id, status);
+    const { userId, role } = req.user;
+    const isAdmin = role === 'admin' || role === 'super_admin';
+    this.logger.log(
+      `Guide ${userId} updating package ${id} status to "${dto.status}"`,
+    );
+    return this.tourGuideService.updatePackageStatus(
+      id,
+      dto.status,
+      userId,
+      isAdmin,
+    );
   }
 
   // ══════════════════════════════════════════════════════════════════════════
@@ -169,10 +197,7 @@ export class TourGuideController {
 
   @Post('upload-image')
   @HttpCode(HttpStatus.OK)
-  uploadImage(
-    @Body() body: { base64: string; mimeType?: string },
-    @Req() req: Request,
-  ) {
+  uploadImage(@Body() body: UploadImageDto, @Req() req: Request) {
     return this.tourGuideService.uploadImage(
       body.base64,
       body.mimeType ?? 'image/jpeg',
@@ -197,9 +222,11 @@ export class TourGuideController {
   }
 
   @Get('bookings/:id')
-  findOneBooking(@Param('id') id: string) {
-    this.logger.log(`Fetching booking ${id}`);
-    return this.tourGuideService.findOneBooking(id);
+  findOneBooking(@Param('id') id: string, @Req() req: AuthRequest) {
+    const { userId, role } = req.user;
+    const isAdmin = role === 'admin' || role === 'super_admin';
+    this.logger.log(`Guide ${userId} fetching booking ${id}`);
+    return this.tourGuideService.findOneBooking(id, userId, isAdmin);
   }
 
   @Post('bookings')
@@ -216,11 +243,18 @@ export class TourGuideController {
   updateBookingStatus(
     @Param('id') id: string,
     @Body() dto: UpdateBookingStatusDto,
+    @Req() req: AuthRequest,
   ) {
-    this.logger.log(`Updating booking ${id} status to "${dto.status}"`);
+    const { userId, role } = req.user;
+    const isAdmin = role === 'admin' || role === 'super_admin';
+    this.logger.log(
+      `Guide ${userId} updating booking ${id} status to "${dto.status}"`,
+    );
     return this.tourGuideService.updateBookingStatus(
       id,
       dto.status as BookingStatus,
+      userId,
+      isAdmin,
     );
   }
 
@@ -248,9 +282,11 @@ export class TourGuideController {
   }
 
   @Get('inquiries/:id')
-  findOneInquiry(@Param('id') id: string) {
-    this.logger.log(`Fetching inquiry ${id}`);
-    return this.tourGuideService.findOneInquiry(id);
+  findOneInquiry(@Param('id') id: string, @Req() req: AuthRequest) {
+    const { userId, role } = req.user;
+    const isAdmin = role === 'admin' || role === 'super_admin';
+    this.logger.log(`Guide ${userId} fetching inquiry ${id}`);
+    return this.tourGuideService.findOneInquiry(id, userId, isAdmin);
   }
 
   @Post('inquiries')
@@ -264,10 +300,20 @@ export class TourGuideController {
   @Patch('inquiries/:id/status')
   updateInquiryStatus(
     @Param('id') id: string,
-    @Body('status') status: InquiryStatus,
+    @Body() dto: UpdateInquiryStatusDto,
+    @Req() req: AuthRequest,
   ) {
-    this.logger.log(`Updating inquiry ${id} status to "${status}"`);
-    return this.tourGuideService.updateInquiryStatus(id, status);
+    const { userId, role } = req.user;
+    const isAdmin = role === 'admin' || role === 'super_admin';
+    this.logger.log(
+      `Guide ${userId} updating inquiry ${id} status to "${dto.status}"`,
+    );
+    return this.tourGuideService.updateInquiryStatus(
+      id,
+      dto.status,
+      userId,
+      isAdmin,
+    );
   }
 
   @Post('inquiries/:id/convert')

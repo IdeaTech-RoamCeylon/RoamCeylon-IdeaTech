@@ -110,6 +110,14 @@ export class VerificationService {
   // ── Submit / resubmit documents (moves back to "pending") ──────────────────
 
   async submit(userId: string, dto: SubmitVerificationDto) {
+    const existing = await this.prisma.businessVerification.findUnique({
+      where: { userId },
+      select: { status: true },
+    });
+    if (existing?.status === 'approved') {
+      throw new BadRequestException('Your business is already verified.');
+    }
+
     const now = new Date();
     const record = await this.prisma.businessVerification.upsert({
       where: { userId },

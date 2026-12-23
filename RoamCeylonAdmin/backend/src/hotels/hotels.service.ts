@@ -1,5 +1,6 @@
 import {
   Injectable,
+  BadRequestException,
   NotFoundException,
   ForbiddenException,
   Logger,
@@ -8,6 +9,7 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateHotelDto } from './dto/create-hotel.dto';
 import { UpdateHotelDto } from './dto/update-hotel.dto';
+import { MAX_IMAGE_UPLOAD_BYTES } from '../common/dto/upload-image.dto';
 
 @Injectable()
 export class HotelsService {
@@ -27,6 +29,12 @@ export class HotelsService {
     const storageUrl = `https://${subdomain}.storage.${region}.nhost.run/v1/files`;
 
     const buffer = Buffer.from(base64, 'base64');
+    if (buffer.length === 0) {
+      throw new BadRequestException('Invalid or empty base64 image data');
+    }
+    if (buffer.length > MAX_IMAGE_UPLOAD_BYTES) {
+      throw new BadRequestException('Image exceeds the 10 MB size limit');
+    }
     const blob = new Blob([buffer], { type: mimeType });
 
     const formData = new FormData();
@@ -74,9 +82,12 @@ export class HotelsService {
 
   // ── Get a single hotel ────────────────────────────────────────────────────
 
-  async findOne(id: string) {
+  async findOne(id: string, requesterId: string, isAdmin = false) {
     const hotel = await this.prisma.hotel.findUnique({ where: { id } });
     if (!hotel) throw new NotFoundException(`Hotel "${id}" not found`);
+    if (!isAdmin && hotel.ownerId !== requesterId) {
+      throw new ForbiddenException('You do not own this hotel');
+    }
     return hotel;
   }
 

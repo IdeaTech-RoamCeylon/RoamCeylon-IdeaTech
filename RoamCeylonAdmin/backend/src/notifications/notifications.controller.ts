@@ -10,17 +10,57 @@ import {
   UseGuards,
   Logger,
 } from '@nestjs/common';
+import {
+  IsString,
+  IsNotEmpty,
+  IsOptional,
+  IsObject,
+} from 'class-validator';
 import type { Request } from 'express';
 import { NotificationsService } from './notifications.service';
 import { PushNotificationsService } from './push-notifications.service';
 import { NhostJwtGuard } from '../common/guards/nhost-jwt.guard';
+import { AdminGuard } from '../common/guards/admin.guard';
 
 interface AuthRequest extends Request {
   user: { userId: string; role: string };
 }
 
+export class RegisterPushTokenDto {
+  @IsString()
+  @IsNotEmpty()
+  token: string;
+
+  @IsOptional()
+  @IsString()
+  platform?: string;
+}
+
+export class UnregisterPushTokenDto {
+  @IsString()
+  @IsNotEmpty()
+  token: string;
+}
+
+export class SendNotificationDto {
+  @IsString()
+  @IsNotEmpty()
+  userId: string;
+
+  @IsString()
+  @IsNotEmpty()
+  title: string;
+
+  @IsString()
+  @IsNotEmpty()
+  body: string;
+
+  @IsOptional()
+  @IsObject()
+  data?: Record<string, unknown>;
+}
+
 @Controller('notifications')
-@UseGuards(NhostJwtGuard)
 export class NotificationsController {
   private readonly logger = new Logger(NotificationsController.name);
 
@@ -29,6 +69,7 @@ export class NotificationsController {
     private readonly pushNotificationsService: PushNotificationsService,
   ) {}
 
+  @UseGuards(NhostJwtGuard)
   @Get()
   findAll(@Req() req: AuthRequest) {
     const { userId } = req.user;
@@ -36,12 +77,14 @@ export class NotificationsController {
     return this.notificationsService.findAll(userId);
   }
 
+  @UseGuards(NhostJwtGuard)
   @Get('unread-count')
   getUnreadCount(@Req() req: AuthRequest) {
     const { userId } = req.user;
     return this.notificationsService.getUnreadCount(userId);
   }
 
+  @UseGuards(NhostJwtGuard)
   @Patch('read-all')
   markAllAsRead(@Req() req: AuthRequest) {
     const { userId } = req.user;
@@ -49,6 +92,7 @@ export class NotificationsController {
     return this.notificationsService.markAllAsRead(userId);
   }
 
+  @UseGuards(NhostJwtGuard)
   @Patch(':id/read')
   markAsRead(@Param('id') id: string, @Req() req: AuthRequest) {
     const { userId } = req.user;
@@ -61,12 +105,12 @@ export class NotificationsController {
   /**
    * Register an Expo push token for the authenticated user
    * POST /notifications/register-token
-   * Body: { token: string, platform?: string }
    */
+  @UseGuards(NhostJwtGuard)
   @Post('register-token')
   async registerPushToken(
     @Req() req: AuthRequest,
-    @Body() body: { token: string; platform?: string },
+    @Body() body: RegisterPushTokenDto,
   ) {
     const { userId } = req.user;
     this.logger.log(`User ${userId} registering push token`);
@@ -81,12 +125,12 @@ export class NotificationsController {
   /**
    * Unregister an Expo push token
    * DELETE /notifications/unregister-token
-   * Body: { token: string }
    */
+  @UseGuards(NhostJwtGuard)
   @Delete('unregister-token')
   async unregisterPushToken(
     @Req() req: AuthRequest,
-    @Body() body: { token: string },
+    @Body() body: UnregisterPushTokenDto,
   ) {
     const { userId } = req.user;
     this.logger.log(`User ${userId} unregistering push token`);
@@ -101,6 +145,7 @@ export class NotificationsController {
    * Send a test push notification to the calling user's own devices
    * POST /notifications/test
    */
+  @UseGuards(NhostJwtGuard)
   @Post('test')
   async sendTestNotification(@Req() req: AuthRequest) {
     const { userId } = req.user;
@@ -115,20 +160,14 @@ export class NotificationsController {
   }
 
   /**
-   * Send a push notification to a specific user (admin use)
+   * Send a push notification to a specific user (admin only)
    * POST /notifications/send
-   * Body: { userId: string, title: string, body: string, data?: object }
    */
+  @UseGuards(AdminGuard)
   @Post('send')
   async sendNotification(
     @Req() req: AuthRequest,
-    @Body()
-    body: {
-      userId: string;
-      title: string;
-      body: string;
-      data?: Record<string, unknown>;
-    },
+    @Body() body: SendNotificationDto,
   ) {
     const adminId = req.user.userId;
     this.logger.log(

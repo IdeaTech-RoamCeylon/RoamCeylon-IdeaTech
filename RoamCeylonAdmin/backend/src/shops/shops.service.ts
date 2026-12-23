@@ -1,5 +1,6 @@
 import {
   Injectable,
+  BadRequestException,
   NotFoundException,
   ForbiddenException,
   Logger,
@@ -7,6 +8,7 @@ import {
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateShopDto } from './dto/create-shop.dto';
 import { UpdateShopDto } from './dto/update-shop.dto';
+import { MAX_IMAGE_UPLOAD_BYTES } from '../common/dto/upload-image.dto';
 
 export type ShopStatus = 'active' | 'under_review' | 'inactive';
 
@@ -28,6 +30,12 @@ export class ShopsService {
     const storageUrl = `https://${subdomain}.storage.${region}.nhost.run/v1/files`;
 
     const buffer = Buffer.from(base64, 'base64');
+    if (buffer.length === 0) {
+      throw new BadRequestException('Invalid or empty base64 image data');
+    }
+    if (buffer.length > MAX_IMAGE_UPLOAD_BYTES) {
+      throw new BadRequestException('Image exceeds the 10 MB size limit');
+    }
     const blob = new Blob([buffer], { type: mimeType });
 
     const formData = new FormData();

@@ -1,10 +1,21 @@
-import { IsString, IsOptional, IsNumber, IsBoolean } from 'class-validator';
+import {
+  IsString,
+  IsNotEmpty,
+  IsOptional,
+  IsNumber,
+  IsInt,
+  IsBoolean,
+  IsIn,
+  Min,
+} from 'class-validator';
 
 export class CreateActivityDto {
   @IsString()
+  @IsNotEmpty()
   name: string;
 
   @IsString()
+  @IsNotEmpty()
   category: string;
 
   @IsOptional()
@@ -17,6 +28,7 @@ export class CreateActivityDto {
 
   @IsOptional()
   @IsString()
+  @IsIn(['easy', 'moderate', 'medium', 'hard'])
   difficulty?: string;
 
   @IsOptional()
@@ -37,10 +49,12 @@ export class CreateActivityDto {
 
   @IsOptional()
   @IsNumber()
+  @Min(0)
   price?: number;
 
   @IsOptional()
-  @IsNumber()
+  @IsInt()
+  @Min(1)
   maxParticipants?: number;
 
   @IsOptional()

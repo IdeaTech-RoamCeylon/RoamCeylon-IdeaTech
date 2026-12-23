@@ -1,5 +1,6 @@
 import {
   Injectable,
+  BadRequestException,
   NotFoundException,
   ForbiddenException,
   Logger,
@@ -8,6 +9,7 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateRoomDto } from './dto/create-room.dto';
 import { UpdateRoomDto } from './dto/update-room.dto';
+import { MAX_IMAGE_UPLOAD_BYTES } from '../common/dto/upload-image.dto';
 
 export type RoomStatus = 'available' | 'booked' | 'maintenance';
 
@@ -29,6 +31,12 @@ export class RoomsService {
     const storageUrl = `https://${subdomain}.storage.${region}.nhost.run/v1/files`;
 
     const buffer = Buffer.from(base64, 'base64');
+    if (buffer.length === 0) {
+      throw new BadRequestException('Invalid or empty base64 image data');
+    }
+    if (buffer.length > MAX_IMAGE_UPLOAD_BYTES) {
+      throw new BadRequestException('Image exceeds the 10 MB size limit');
+    }
     const blob = new Blob([buffer], { type: mimeType });
 
     const formData = new FormData();
@@ -79,9 +87,12 @@ export class RoomsService {
 
   // ── Get a single room ─────────────────────────────────────────────────────
 
-  async findOne(id: string) {
+  async findOne(id: string, requesterId: string, isAdmin = false) {
     const room = await this.prisma.room.findUnique({ where: { id } });
     if (!room) throw new NotFoundException(`Room "${id}" not found`);
+    if (!isAdmin && room.ownerId !== requesterId) {
+      throw new ForbiddenException('You do not own this room');
+    }
     return room;
   }
 
@@ -164,9 +175,17 @@ export class RoomsService {
 
   // ── Update room status ────────────────────────────────────────────────────
 
-  async updateStatus(id: string, status: RoomStatus) {
+  async updateStatus(
+    id: string,
+    status: RoomStatus,
+    requesterId: string,
+    isAdmin = false,
+  ) {
     const existing = await this.prisma.room.findUnique({ where: { id } });
     if (!existing) throw new NotFoundException(`Room "${id}" not found`);
+    if (!isAdmin && existing.ownerId !== requesterId) {
+      throw new ForbiddenException('You do not own this room');
+    }
 
     const room = await this.prisma.room.update({
       where: { id },

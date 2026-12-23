@@ -1,5 +1,6 @@
 import {
   IsString,
+  IsNotEmpty,
   IsOptional,
   IsBoolean,
   IsNumber,
@@ -10,9 +11,11 @@ import { Type } from 'class-transformer';
 
 export class CreatePackageDto {
   @IsString()
+  @IsNotEmpty()
   name: string;
 
   @IsString()
+  @IsNotEmpty()
   category: string;
 
   @IsOptional()

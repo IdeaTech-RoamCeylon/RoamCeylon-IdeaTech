@@ -18,6 +18,7 @@ import { UploadFileDto } from './dto/upload-file.dto';
 import { SubmitVerificationDto } from './dto/submit-verification.dto';
 import { RejectVerificationDto } from './dto/reject-verification.dto';
 import { NhostJwtGuard } from '../common/guards/nhost-jwt.guard';
+import { AdminGuard } from '../common/guards/admin.guard';
 
 interface AuthRequest extends Request {
   user: { userId: string; role: string };
@@ -77,6 +78,7 @@ export class VerificationController {
 
   // ── Reviewer (admin panel): list submissions ─────────────────────────────
 
+  @UseGuards(AdminGuard)
   @Get()
   async list(@Query('status') status?: string) {
     const data = await this.verificationService.findAll(status);
@@ -85,6 +87,7 @@ export class VerificationController {
 
   // ── Reviewer: approve ────────────────────────────────────────────────────
 
+  @UseGuards(AdminGuard)
   @Patch(':userId/approve')
   async approve(@Param('userId') userId: string) {
     const data = await this.verificationService.approve(userId);
@@ -93,6 +96,7 @@ export class VerificationController {
 
   // ── Reviewer: reject ─────────────────────────────────────────────────────
 
+  @UseGuards(AdminGuard)
   @Patch(':userId/reject')
   async reject(
     @Param('userId') userId: string,

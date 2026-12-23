@@ -1,12 +1,23 @@
-import { IsString, IsOptional, IsNumber, IsBoolean } from 'class-validator';
+import {
+  IsString,
+  IsNotEmpty,
+  IsOptional,
+  IsNumber,
+  IsInt,
+  IsBoolean,
+  IsIn,
+  Min,
+} from 'class-validator';
 
 export class UpdateActivityDto {
   @IsOptional()
   @IsString()
+  @IsNotEmpty()
   name?: string;
 
   @IsOptional()
   @IsString()
+  @IsNotEmpty()
   category?: string;
 
   @IsOptional()
@@ -19,6 +30,7 @@ export class UpdateActivityDto {
 
   @IsOptional()
   @IsString()
+  @IsIn(['easy', 'moderate', 'medium', 'hard'])
   difficulty?: string;
 
   @IsOptional()
@@ -39,14 +51,17 @@ export class UpdateActivityDto {
 
   @IsOptional()
   @IsNumber()
+  @Min(0)
   price?: number;
 
   @IsOptional()
-  @IsNumber()
+  @IsInt()
+  @Min(1)
   maxParticipants?: number;
 
   @IsOptional()
   @IsString()
+  @IsIn(['active', 'draft', 'inactive'])
   status?: string;
 
   @IsOptional()

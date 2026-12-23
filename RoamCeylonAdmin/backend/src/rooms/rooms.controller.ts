@@ -13,6 +13,7 @@ import {
   HttpCode,
   HttpStatus,
 } from '@nestjs/common';
+import { IsString, IsIn } from 'class-validator';
 import { Request } from 'express';
 import { RoomsService } from './rooms.service';
 import { CreateRoomDto } from './dto/create-room.dto';
@@ -20,6 +21,13 @@ import { UpdateRoomDto } from './dto/update-room.dto';
 import type { RoomStatus } from './entities/room.entity';
 import { NhostJwtGuard } from '../common/guards/nhost-jwt.guard';
 import { VerifiedGuard } from '../common/guards/verified.guard';
+import { UploadImageDto } from '../common/dto/upload-image.dto';
+
+class UpdateRoomStatusDto {
+  @IsString()
+  @IsIn(['available', 'booked', 'maintenance'])
+  status: RoomStatus;
+}
 
 interface AuthRequest extends Request {
   user: { userId: string; role: string };
@@ -62,7 +70,7 @@ export class RoomsController {
   @UseGuards(NhostJwtGuard)
   @Post('upload-image')
   @HttpCode(HttpStatus.OK)
-  uploadImage(@Body() body: { base64: string; mimeType?: string }) {
+  uploadImage(@Body() body: UploadImageDto) {
     return this.roomsService.uploadImage(
       body.base64,
       body.mimeType ?? 'image/jpeg',
@@ -73,9 +81,11 @@ export class RoomsController {
 
   @UseGuards(NhostJwtGuard)
   @Get(':id')
-  findOne(@Param('id') id: string) {
-    this.logger.log(`Fetching room ${id}`);
-    return this.roomsService.findOne(id);
+  findOne(@Param('id') id: string, @Req() req: AuthRequest) {
+    const { userId, role } = req.user;
+    const isAdmin = role === 'admin' || role === 'super_admin';
+    this.logger.log(`User ${userId} fetching room ${id}`);
+    return this.roomsService.findOne(id, userId, isAdmin);
   }
 
   // ── Create ───────────────────────────────────────────────────────────────
@@ -122,12 +132,14 @@ export class RoomsController {
   @Patch(':id/status')
   updateStatus(
     @Param('id') id: string,
-    @Body('status') status: RoomStatus,
+    @Body() dto: UpdateRoomStatusDto,
     @Req() req: AuthRequest,
   ) {
+    const { userId, role } = req.user;
+    const isAdmin = role === 'admin' || role === 'super_admin';
     this.logger.log(
-      `User ${req.user.userId} updating room ${id} status to "${status}"`,
+      `User ${userId} updating room ${id} status to "${dto.status}"`,
     );
-    return this.roomsService.updateStatus(id, status);
+    return this.roomsService.updateStatus(id, dto.status, userId, isAdmin);
   }
 }

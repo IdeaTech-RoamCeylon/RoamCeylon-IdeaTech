@@ -1,14 +1,17 @@
 import {
   IsString,
+  IsNotEmpty,
   IsOptional,
   IsInt,
   IsNumber,
   IsArray,
+  IsIn,
   Min,
 } from 'class-validator';
 
 export class CreateRoomDto {
   @IsString()
+  @IsNotEmpty()
   name: string;
 
   @IsOptional()
@@ -37,6 +40,7 @@ export class CreateRoomDto {
 
   @IsOptional()
   @IsArray()
+  @IsString({ each: true })
   amenities?: string[];
 
   @IsOptional()
@@ -45,9 +49,11 @@ export class CreateRoomDto {
 
   @IsOptional()
   @IsArray()
+  @IsString({ each: true })
   galleryUrls?: string[];
 
   @IsOptional()
   @IsString()
+  @IsIn(['available', 'booked', 'maintenance'])
   status?: string;
 }

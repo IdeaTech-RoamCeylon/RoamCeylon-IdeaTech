@@ -17,6 +17,7 @@ import { CreateHotelDto } from './dto/create-hotel.dto';
 import { UpdateHotelDto } from './dto/update-hotel.dto';
 import { NhostJwtGuard } from '../common/guards/nhost-jwt.guard';
 import { VerifiedGuard } from '../common/guards/verified.guard';
+import { UploadImageDto } from '../common/dto/upload-image.dto';
 
 interface AuthRequest extends Request {
   user: { userId: string; role: string };
@@ -59,7 +60,7 @@ export class HotelsController {
   @UseGuards(NhostJwtGuard)
   @Post('upload-image')
   @HttpCode(HttpStatus.OK)
-  uploadImage(@Body() body: { base64: string; mimeType?: string }) {
+  uploadImage(@Body() body: UploadImageDto) {
     return this.hotelsService.uploadImage(
       body.base64,
       body.mimeType ?? 'image/jpeg',
@@ -81,9 +82,11 @@ export class HotelsController {
 
   @UseGuards(NhostJwtGuard)
   @Get(':id')
-  findOne(@Param('id') id: string) {
-    this.logger.log(`Fetching hotel ${id}`);
-    return this.hotelsService.findOne(id);
+  findOne(@Param('id') id: string, @Req() req: AuthRequest) {
+    const { userId, role } = req.user;
+    const isAdmin = role === 'admin' || role === 'super_admin';
+    this.logger.log(`User ${userId} fetching hotel ${id}`);
+    return this.hotelsService.findOne(id, userId, isAdmin);
   }
 
   // ── Update by id ─────────────────────────────────────────────────────────

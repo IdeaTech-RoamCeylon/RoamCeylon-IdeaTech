@@ -1,7 +1,14 @@
-import { IsString, IsOptional, IsNumber, IsArray } from 'class-validator';
+import {
+  IsString,
+  IsNotEmpty,
+  IsOptional,
+  IsNumber,
+  IsArray,
+} from 'class-validator';
 
 export class CreateHotelDto {
   @IsString()
+  @IsNotEmpty()
   name: string;
 
   @IsOptional()
@@ -26,6 +33,7 @@ export class CreateHotelDto {
 
   @IsOptional()
   @IsArray()
+  @IsString({ each: true })
   amenities?: string[];
 
   @IsOptional()
@@ -34,5 +42,6 @@ export class CreateHotelDto {
 
   @IsOptional()
   @IsArray()
+  @IsString({ each: true })
   galleryUrls?: string[];
 }

@@ -1,14 +1,23 @@
-import { IsString, IsOptional, IsNumber, Min } from 'class-validator';
+import {
+  IsString,
+  IsNotEmpty,
+  IsOptional,
+  IsNumber,
+  IsEmail,
+  IsDateString,
+  Min,
+} from 'class-validator';
 
 export class CreatePublicInquiryDto {
   @IsString()
+  @IsNotEmpty()
   packageId: string;
 
   @IsOptional()
   @IsString()
   customerId?: string;
 
-  @IsString()
+  @IsDateString()
   date: string;
 
   @IsNumber()
@@ -16,9 +25,10 @@ export class CreatePublicInquiryDto {
   numberOfPeople: number;
 
   @IsString()
+  @IsNotEmpty()
   guestName: string;
 
-  @IsString()
+  @IsEmail()
   guestEmail: string;
 
   @IsOptional()

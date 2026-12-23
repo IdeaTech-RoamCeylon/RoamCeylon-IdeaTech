@@ -14,6 +14,7 @@ import {
   HttpCode,
   HttpStatus,
 } from '@nestjs/common';
+import { IsString, IsIn } from 'class-validator';
 import { Request } from 'express';
 import { ShopsService } from './shops.service';
 import { CreateShopDto } from './dto/create-shop.dto';
@@ -21,6 +22,14 @@ import { UpdateShopDto } from './dto/update-shop.dto';
 import type { ShopStatus } from './entities/shop.entity';
 import { NhostJwtGuard } from '../common/guards/nhost-jwt.guard';
 import { VerifiedGuard } from '../common/guards/verified.guard';
+import { AdminGuard } from '../common/guards/admin.guard';
+import { UploadImageDto } from '../common/dto/upload-image.dto';
+
+class UpdateShopStatusDto {
+  @IsString()
+  @IsIn(['active', 'under_review', 'inactive'])
+  status: ShopStatus;
+}
 
 interface AuthRequest extends Request {
   user: { userId: string; role: string };
@@ -94,7 +103,7 @@ export class ShopsController {
   @UseGuards(NhostJwtGuard)
   @Post('upload-image')
   @HttpCode(HttpStatus.OK)
-  uploadImage(@Body() body: { base64: string; mimeType?: string }) {
+  uploadImage(@Body() body: UploadImageDto) {
     return this.shopsService.uploadImage(
       body.base64,
       body.mimeType ?? 'image/jpeg',
@@ -139,18 +148,18 @@ export class ShopsController {
     return this.shopsService.remove(id, userId, isAdmin);
   }
 
-  // ── Update status (admin) ────────────────────────────────────────────────
+  // ── Update status (admin only) ───────────────────────────────────────────
 
-  @UseGuards(NhostJwtGuard)
+  @UseGuards(AdminGuard)
   @Patch(':id/status')
   updateStatus(
     @Param('id') id: string,
-    @Body('status') status: ShopStatus,
+    @Body() dto: UpdateShopStatusDto,
     @Req() req: AuthRequest,
   ) {
     this.logger.log(
-      `User ${req.user.userId} updating shop ${id} status to "${status}"`,
+      `Admin ${req.user.userId} updating shop ${id} status to "${dto.status}"`,
     );
-    return this.shopsService.updateStatus(id, status);
+    return this.shopsService.updateStatus(id, dto.status);
   }
 }

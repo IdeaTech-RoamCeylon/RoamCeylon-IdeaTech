@@ -17,6 +17,14 @@ import type {
   BookingStatus,
   InquiryStatus,
 } from './entities/tour-guide.entity';
+import { MAX_IMAGE_UPLOAD_BYTES } from '../common/dto/upload-image.dto';
+
+const ALLOWED_BOOKING_TRANSITIONS: Record<BookingStatus, BookingStatus[]> = {
+  pending: ['confirmed', 'cancelled'],
+  confirmed: ['completed', 'cancelled'],
+  completed: [],
+  cancelled: [],
+};
 
 @Injectable()
 export class TourGuideService {
@@ -37,10 +45,23 @@ export class TourGuideService {
   }
 
   async createPublicInquiry(dto: CreatePublicInquiryDto) {
-    const pkg = await this.findOnePackage(dto.packageId);
+    const pkg = await this.prisma.tourPackage.findUnique({
+      where: { id: dto.packageId },
+    });
+    if (!pkg) {
+      throw new NotFoundException(`Package "${dto.packageId}" not found`);
+    }
+    if (pkg.status !== 'active') {
+      throw new BadRequestException(
+        'This tour package is not currently available for booking',
+      );
+    }
 
     // Parse the requested date from the Tourist app
     const startDate = new Date(dto.date);
+    if (Number.isNaN(startDate.getTime())) {
+      throw new BadRequestException('Invalid booking date');
+    }
     const endDate = new Date(startDate);
     endDate.setDate(startDate.getDate() + (pkg.duration || 1));
 
@@ -99,12 +120,15 @@ export class TourGuideService {
     });
   }
 
-  async findOnePackage(id: string) {
+  async findOnePackage(id: string, requesterId: string, isAdmin = false) {
     const pkg = await this.prisma.tourPackage.findUnique({
       where: { id },
       include: { _count: { select: { bookings: true } } },
     });
     if (!pkg) throw new NotFoundException(`Package "${id}" not found`);
+    if (!isAdmin && pkg.guideId !== requesterId) {
+      throw new ForbiddenException('You do not own this package');
+    }
     return pkg;
   }
 
@@ -134,12 +158,17 @@ export class TourGuideService {
     return pkg;
   }
 
-  async updatePackage(id: string, dto: UpdatePackageDto, requesterId: string) {
+  async updatePackage(
+    id: string,
+    dto: UpdatePackageDto,
+    requesterId: string,
+    isAdmin = false,
+  ) {
     const existing = await this.prisma.tourPackage.findUnique({
       where: { id },
     });
     if (!existing) throw new NotFoundException(`Package "${id}" not found`);
-    if (existing.guideId !== requesterId) {
+    if (!isAdmin && existing.guideId !== requesterId) {
       throw new ForbiddenException('You do not own this package');
     }
 
@@ -170,12 +199,12 @@ export class TourGuideService {
     return pkg;
   }
 
-  async deletePackage(id: string, requesterId: string) {
+  async deletePackage(id: string, requesterId: string, isAdmin = false) {
     const existing = await this.prisma.tourPackage.findUnique({
       where: { id },
     });
     if (!existing) throw new NotFoundException(`Package "${id}" not found`);
-    if (existing.guideId !== requesterId) {
+    if (!isAdmin && existing.guideId !== requesterId) {
       throw new ForbiddenException('You do not own this package');
     }
 
@@ -184,11 +213,19 @@ export class TourGuideService {
     return { message: `Package "${existing.name}" deleted successfully` };
   }
 
-  async updatePackageStatus(id: string, status: PackageStatus) {
+  async updatePackageStatus(
+    id: string,
+    status: PackageStatus,
+    requesterId: string,
+    isAdmin = false,
+  ) {
     const existing = await this.prisma.tourPackage.findUnique({
       where: { id },
     });
     if (!existing) throw new NotFoundException(`Package "${id}" not found`);
+    if (!isAdmin && existing.guideId !== requesterId) {
+      throw new ForbiddenException('You do not own this package');
+    }
 
     const pkg = await this.prisma.tourPackage.update({
       where: { id },
@@ -212,6 +249,12 @@ export class TourGuideService {
     const storageUrl = `https://${subdomain}.storage.${region}.nhost.run/v1/files`;
 
     const buffer = Buffer.from(base64, 'base64');
+    if (buffer.length === 0) {
+      throw new BadRequestException('Invalid or empty base64 image data');
+    }
+    if (buffer.length > MAX_IMAGE_UPLOAD_BYTES) {
+      throw new BadRequestException('Image exceeds the 10 MB size limit');
+    }
     const blob = new Blob([buffer], { type: mimeType });
 
     const formData = new FormData();
@@ -273,22 +316,28 @@ export class TourGuideService {
     });
   }
 
-  async findOneBooking(id: string) {
+  async findOneBooking(id: string, requesterId: string, isAdmin = false) {
     const booking = await this.prisma.tourBooking.findUnique({
       where: { id },
       include: { package: true },
     });
     if (!booking) throw new NotFoundException(`Booking "${id}" not found`);
+    if (!isAdmin && booking.guideId !== requesterId) {
+      throw new ForbiddenException('You do not own this booking');
+    }
     return booking;
   }
 
   async createBooking(guideId: string, dto: CreateBookingDto) {
-    // Verify package exists
+    // Verify package exists and belongs to the guide
     const pkg = await this.prisma.tourPackage.findUnique({
       where: { id: dto.packageId },
     });
     if (!pkg)
       throw new NotFoundException(`Package "${dto.packageId}" not found`);
+    if (pkg.guideId !== guideId) {
+      throw new ForbiddenException('You do not own this package');
+    }
 
     const booking = await this.prisma.tourBooking.create({
       data: {
@@ -314,11 +363,29 @@ export class TourGuideService {
     return booking;
   }
 
-  async updateBookingStatus(id: string, status: BookingStatus) {
+  async updateBookingStatus(
+    id: string,
+    status: BookingStatus,
+    requesterId: string,
+    isAdmin = false,
+  ) {
     const existing = await this.prisma.tourBooking.findUnique({
       where: { id },
     });
     if (!existing) throw new NotFoundException(`Booking "${id}" not found`);
+    if (!isAdmin && existing.guideId !== requesterId) {
+      throw new ForbiddenException('You do not own this booking');
+    }
+
+    const currentStatus = existing.status as BookingStatus;
+    if (currentStatus !== status) {
+      const allowedNext = ALLOWED_BOOKING_TRANSITIONS[currentStatus] ?? [];
+      if (!allowedNext.includes(status)) {
+        throw new BadRequestException(
+          `Cannot transition booking from "${currentStatus}" to "${status}"`,
+        );
+      }
+    }
 
     const booking = await this.prisma.tourBooking.update({
       where: { id },
@@ -343,9 +410,12 @@ export class TourGuideService {
     });
   }
 
-  async findOneInquiry(id: string) {
+  async findOneInquiry(id: string, requesterId: string, isAdmin = false) {
     const inquiry = await this.prisma.tourInquiry.findUnique({ where: { id } });
     if (!inquiry) throw new NotFoundException(`Inquiry "${id}" not found`);
+    if (!isAdmin && inquiry.guideId !== requesterId) {
+      throw new ForbiddenException('You do not own this inquiry');
+    }
     return inquiry;
   }
 
@@ -398,11 +468,19 @@ export class TourGuideService {
     return inquiry;
   }
 
-  async updateInquiryStatus(id: string, status: InquiryStatus) {
+  async updateInquiryStatus(
+    id: string,
+    status: InquiryStatus,
+    requesterId: string,
+    isAdmin = false,
+  ) {
     const existing = await this.prisma.tourInquiry.findUnique({
       where: { id },
     });
     if (!existing) throw new NotFoundException(`Inquiry "${id}" not found`);
+    if (!isAdmin && existing.guideId !== requesterId) {
+      throw new ForbiddenException('You do not own this inquiry');
+    }
 
     const inquiry = await this.prisma.tourInquiry.update({
       where: { id },

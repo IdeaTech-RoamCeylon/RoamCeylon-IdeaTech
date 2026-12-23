@@ -12,7 +12,7 @@ import {
   HttpStatus,
 } from '@nestjs/common';
 import { Request } from 'express';
-import { IsOptional, IsString } from 'class-validator';
+import { IsOptional, IsString, IsObject } from 'class-validator';
 import { NhostJwtGuard } from '../common/guards/nhost-jwt.guard';
 import { AdminUsersService } from './admin-users.service';
 
@@ -41,6 +41,24 @@ export class SyncAdminUserDto {
   role?: string;
 }
 
+export class UpdateAdminProfileDto {
+  @IsOptional()
+  @IsString()
+  name?: string;
+
+  @IsOptional()
+  @IsString()
+  phoneNumber?: string;
+
+  @IsOptional()
+  @IsString()
+  profile_picture?: string;
+
+  @IsOptional()
+  @IsObject()
+  preferences?: Record<string, unknown>;
+}
+
 @Controller('admin-users')
 export class AdminUsersController {
   private readonly logger = new Logger(AdminUsersController.name);
@@ -60,10 +78,7 @@ export class AdminUsersController {
   sync(@Req() req: AuthRequest, @Body() dto: SyncAdminUserDto) {
     const { userId, role: jwtRole } = req.user;
     this.logger.log(`Syncing admin user ${userId} (${dto.email})`);
-    return this.adminUsersService.sync(userId, {
-      ...dto,
-      role: dto.role || jwtRole,
-    });
+    return this.adminUsersService.sync(userId, dto, jwtRole);
   }
 
   /**
@@ -89,13 +104,7 @@ export class AdminUsersController {
   @Patch('me')
   async updateMe(
     @Req() req: AuthRequest,
-    @Body()
-    dto: {
-      name?: string;
-      phoneNumber?: string;
-      profile_picture?: string;
-      preferences?: any;
-    },
+    @Body() dto: UpdateAdminProfileDto,
   ) {
     const { userId } = req.user;
     this.logger.log(`Updating profile for user ${userId}`);

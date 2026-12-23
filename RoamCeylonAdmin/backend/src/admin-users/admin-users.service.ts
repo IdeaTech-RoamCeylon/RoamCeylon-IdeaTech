@@ -1,6 +1,21 @@
-import { BadRequestException, Injectable, Logger } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  Logger,
+} from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { Prisma } from '@prisma/client';
+
+const ALLOWED_PARTNER_ROLES = new Set([
+  'hotel_manager',
+  'activity_provider',
+  'activity_manager',
+  'shop_partner',
+  'tour_guide',
+]);
+const PRIVILEGED_ROLES = new Set(['admin', 'super_admin']);
+const SYSTEM_ROLES = new Set(['user', 'me', 'anonymous', 'public']);
 
 export interface AdminUser {
   id: string;
@@ -35,11 +50,33 @@ export class AdminUsersService {
       profile_picture?: string;
       preferences?: Record<string, unknown> | null;
     },
+    jwtRole?: string,
   ) {
-    // 1. Try to find existing by email or phone (since they are unique in DB)
-    // For admin app, we generally assume email is the primary identifier if userId isn't an exact match.
-    // However, the Nhost userId might be what is stored in the `id` field of the AdminUser table in the main backend,
-    // or it might just be the email. Let's try finding by ID first.
+    // Reject attempts to self-assign privileged roles via the request body.
+    // Privileged roles (`admin`, `super_admin`) are only trusted from the
+    // cryptographically verified JWT claim (`jwtRole`).
+    if (dto.role && PRIVILEGED_ROLES.has(dto.role) && dto.role !== jwtRole) {
+      throw new ForbiddenException(
+        'Cannot self-assign a privileged administrative role.',
+      );
+    }
+
+    const resolveIncomingRole = (): string | undefined => {
+      if (dto.role && ALLOWED_PARTNER_ROLES.has(dto.role)) {
+        return dto.role;
+      }
+      if (
+        jwtRole &&
+        (ALLOWED_PARTNER_ROLES.has(jwtRole) || PRIVILEGED_ROLES.has(jwtRole))
+      ) {
+        return jwtRole;
+      }
+      return undefined;
+    };
+
+    const validatedRole = resolveIncomingRole();
+    const isRealRole = (role?: string) =>
+      !!role && !SYSTEM_ROLES.has(role);
 
     let existing = await this.prisma.adminUser.findUnique({
       where: { id: userId },
@@ -51,13 +88,12 @@ export class AdminUsersService {
       });
     }
 
-    // System roles from Nhost JWT (e.g. 'user', 'me') should never overwrite
-    // a real app role already stored in the DB.
-    const SYSTEM_ROLES = ['user', 'me', 'anonymous', 'public'];
-    const isRealRole = (role?: string) =>
-      !!role && !SYSTEM_ROLES.includes(role);
-
     if (existing) {
+      // Never allow role escalation or switching an already-assigned real role.
+      const nextRole = isRealRole(existing.role)
+        ? existing.role
+        : (validatedRole ?? existing.role);
+
       const updated = await this.prisma.adminUser.update({
         where: { id: existing.id },
         data: {
@@ -67,8 +103,7 @@ export class AdminUsersService {
           profile_picture: dto.profile_picture || existing.profile_picture,
           preferences: (dto.preferences ??
             existing.preferences) as Prisma.InputJsonValue,
-          // Only update role if incoming is a real app role; never downgrade to a system role
-          role: isRealRole(dto.role) ? dto.role : existing.role,
+          role: nextRole,
         },
       });
       this.logger.log(
@@ -77,12 +112,10 @@ export class AdminUsersService {
       return { ...updated, userId: updated.id };
     }
 
-    // 2. Create new if not found — a role is mandatory. We never assign a
-    // default: a Google user with no role yet must complete profile setup
-    // (picking a role) before their record is created.
-    if (!isRealRole(dto.role)) {
+    // 2. Create new if not found — a valid partner/admin role is mandatory.
+    if (!validatedRole) {
       throw new BadRequestException(
-        'A role is required to create an admin user.',
+        'A valid partner role is required to create an admin user.',
       );
     }
     const created = await this.prisma.adminUser.create({
@@ -92,7 +125,7 @@ export class AdminUsersService {
         name: dto.name || null,
         phoneNumber: dto.phoneNumber || null,
         profile_picture: dto.profile_picture || null,
-        role: dto.role as string,
+        role: validatedRole,
         preferences: (dto.preferences ??
           Prisma.DbNull) as Prisma.InputJsonValue,
       },

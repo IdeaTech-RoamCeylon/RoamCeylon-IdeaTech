@@ -13,12 +13,20 @@ import {
   HttpCode,
   HttpStatus,
 } from '@nestjs/common';
+import { IsString, IsIn } from 'class-validator';
 import type { Request } from 'express';
 import { ActivitiesService } from './activities.service';
 import { CreateActivityDto } from './dto/create-activity.dto';
 import { UpdateActivityDto } from './dto/update-activity.dto';
 import { NhostJwtGuard } from '../common/guards/nhost-jwt.guard';
 import { VerifiedGuard } from '../common/guards/verified.guard';
+import { UploadImageDto } from '../common/dto/upload-image.dto';
+
+class UpdateActivityStatusDto {
+  @IsString()
+  @IsIn(['active', 'draft', 'inactive'])
+  status: string;
+}
 
 interface AuthRequest extends Request {
   user: { userId: string; role: string };
@@ -89,9 +97,11 @@ export class ActivitiesController {
   }
 
   @Get('list/:id')
-  findOneActivity(@Param('id') id: string) {
-    this.logger.log(`Fetching activity ${id}`);
-    return this.activitiesService.findOneActivity(id);
+  findOneActivity(@Param('id') id: string, @Req() req: AuthRequest) {
+    const { userId, role } = req.user;
+    const isAdmin = role === 'admin' || role === 'super_admin';
+    this.logger.log(`Provider ${userId} fetching activity ${id}`);
+    return this.activitiesService.findOneActivity(id, userId, isAdmin);
   }
 
   @UseGuards(VerifiedGuard)
@@ -109,26 +119,38 @@ export class ActivitiesController {
     @Body() dto: UpdateActivityDto,
     @Req() req: AuthRequest,
   ) {
-    const { userId } = req.user;
+    const { userId, role } = req.user;
+    const isAdmin = role === 'admin' || role === 'super_admin';
     this.logger.log(`Provider ${userId} updating activity ${id}`);
-    return this.activitiesService.updateActivity(id, dto, userId);
+    return this.activitiesService.updateActivity(id, dto, userId, isAdmin);
   }
 
   @Delete('list/:id')
   @HttpCode(HttpStatus.OK)
   deleteActivity(@Param('id') id: string, @Req() req: AuthRequest) {
-    const { userId } = req.user;
+    const { userId, role } = req.user;
+    const isAdmin = role === 'admin' || role === 'super_admin';
     this.logger.log(`Provider ${userId} deleting activity ${id}`);
-    return this.activitiesService.deleteActivity(id, userId);
+    return this.activitiesService.deleteActivity(id, userId, isAdmin);
   }
 
   @Patch('list/:id/status')
   updateActivityStatus(
     @Param('id') id: string,
-    @Body('status') status: string,
+    @Body() dto: UpdateActivityStatusDto,
+    @Req() req: AuthRequest,
   ) {
-    this.logger.log(`Updating activity ${id} status to "${status}"`);
-    return this.activitiesService.updateActivityStatus(id, status);
+    const { userId, role } = req.user;
+    const isAdmin = role === 'admin' || role === 'super_admin';
+    this.logger.log(
+      `Provider ${userId} updating activity ${id} status to "${dto.status}"`,
+    );
+    return this.activitiesService.updateActivityStatus(
+      id,
+      dto.status,
+      userId,
+      isAdmin,
+    );
   }
 
   // ══════════════════════════════════════════════════════════════════════════
@@ -137,10 +159,7 @@ export class ActivitiesController {
 
   @Post('upload-image')
   @HttpCode(HttpStatus.OK)
-  uploadImage(
-    @Body() body: { base64: string; mimeType?: string },
-    @Req() req: Request,
-  ) {
+  uploadImage(@Body() body: UploadImageDto, @Req() req: Request) {
     return this.activitiesService.uploadImage(
       body.base64,
       body.mimeType ?? 'image/jpeg',
