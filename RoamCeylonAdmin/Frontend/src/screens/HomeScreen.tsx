@@ -9,6 +9,7 @@ import { useRouter } from 'expo-router';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as SecureStore from 'expo-secure-store';
+import { notificationsStore } from '@/utils/notificationsStore';
 
 const HomeScreen = () => {
   const router = useRouter();
@@ -18,6 +19,8 @@ const HomeScreen = () => {
     try {
       await SecureStore.deleteItemAsync('authToken');
       await SecureStore.deleteItemAsync('nhostRefreshToken');
+      await SecureStore.deleteItemAsync('userProfile');
+      notificationsStore.reset();
       router.replace('/login');
     } catch (err) {
       console.error('Logout error:', err);

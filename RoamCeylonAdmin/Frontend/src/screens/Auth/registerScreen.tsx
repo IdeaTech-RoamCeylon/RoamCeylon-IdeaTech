@@ -14,6 +14,7 @@ import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
+import { setRegistrationDraft } from '@/utils/registrationDraft';
 
 const { width: _width } = Dimensions.get('window');
 
@@ -79,16 +80,15 @@ const RegisterScreen = () => {
   const handleRegister = async () => {
     if (!validate()) return;
 
-    // Navigate to partner screen with registration data
-    router.push({
-      pathname: '/patner',
-      params: {
-        email: email.trim().toLowerCase(),
-        password,
-        name: name.trim(),
-        phoneNumber: phoneNumber.trim(),
-      },
+    // Keep sensitive password in transient memory rather than route URL params
+    setRegistrationDraft({
+      email: email.trim().toLowerCase(),
+      password,
+      name: name.trim(),
+      phoneNumber: phoneNumber.trim(),
     });
+
+    router.push('/patner');
   };
 
   // ── Render Helpers ─────────────────────────────────────────

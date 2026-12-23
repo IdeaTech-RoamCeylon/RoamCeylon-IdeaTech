@@ -88,6 +88,13 @@ export const notificationsStore = {
     }
   },
 
+  reset: () => {
+    cachedNotifications = [];
+    cachedUnreadCount = 0;
+    cachedError = null;
+    notificationsStore.notify();
+  },
+
   subscribe: (listener: Listener) => {
     listeners.push(listener);
     return () => {

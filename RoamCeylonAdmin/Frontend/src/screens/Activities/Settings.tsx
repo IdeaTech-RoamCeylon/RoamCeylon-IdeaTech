@@ -19,6 +19,7 @@ import * as SecureStore from 'expo-secure-store';
 import { nhost } from '@/config/nhostClient';
 import { showToast } from '@/utils/toast';
 import { usePushNotifications } from '@/hooks/usePushNotifications';
+import { notificationsStore } from '@/utils/notificationsStore';
 
 const Settings = () => {
   const insets = useSafeAreaInsets();
@@ -95,6 +96,8 @@ const Settings = () => {
       }
       await SecureStore.deleteItemAsync('authToken');
       await SecureStore.deleteItemAsync('nhostRefreshToken');
+      await SecureStore.deleteItemAsync('userProfile');
+      notificationsStore.reset();
       showToast.success('Logged out successfully', 'Logged Out');
       router.replace('/login');
     } catch (err) {
@@ -339,6 +342,7 @@ const Settings = () => {
                         await SecureStore.deleteItemAsync('authToken');
                         await SecureStore.deleteItemAsync('nhostRefreshToken');
                         await SecureStore.deleteItemAsync('userProfile');
+                        notificationsStore.reset();
 
                         showToast.success('Account deactivated successfully', 'Goodbye');
                         router.replace('/login');

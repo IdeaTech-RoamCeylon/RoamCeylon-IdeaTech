@@ -11,9 +11,13 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { useRouter, useLocalSearchParams } from 'expo-router';
+import { useRouter } from 'expo-router';
 import * as SecureStore from 'expo-secure-store';
 import { nhost } from '@/config/nhostClient';
+import {
+  getRegistrationDraft,
+  clearRegistrationDraft,
+} from '@/utils/registrationDraft';
 
 interface Role {
   id: string;
@@ -58,18 +62,13 @@ const ROLES: Role[] = [
 const PartnerScreen = () => {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const params = useLocalSearchParams<{
-    email: string;
-    password: string;
-    name: string;
-    phoneNumber: string;
-  }>();
   const [selectedRole, setSelectedRole] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
   const handleContinue = async () => {
     if (!selectedRole) return;
-    if (!params.email || !params.password) {
+    const draft = getRegistrationDraft();
+    if (!draft?.email || !draft?.password) {
       Alert.alert('Error', 'Registration data is missing. Please go back and register again.');
       return;
     }
@@ -78,13 +77,13 @@ const PartnerScreen = () => {
     try {
       // Create account in Nhost with role in metadata
       const signUpResponse = await nhost.auth.signUpEmailPassword({
-        email: params.email,
-        password: params.password,
+        email: draft.email,
+        password: draft.password,
         options: {
-          displayName: params.name,
+          displayName: draft.name,
           redirectTo: 'roamceylonadmin://login',
           metadata: {
-            phoneNumber: params.phoneNumber,
+            phoneNumber: draft.phoneNumber,
             role: selectedRole,
             isAdmin: true,
           },
@@ -98,20 +97,21 @@ const PartnerScreen = () => {
         );
       }
 
-      // Store registration details locally so they can be synced
+      // Store non-sensitive registration details locally so they can be synced
       // to the NestJS database when the user successfully logs in.
       const tempData = {
-        name: params.name,
-        email: params.email,
-        phoneNumber: params.phoneNumber,
+        name: draft.name,
+        email: draft.email,
+        phoneNumber: draft.phoneNumber,
         role: selectedRole,
       };
       await SecureStore.setItemAsync('tempAdminRegistrationData', JSON.stringify(tempData));
+      clearRegistrationDraft();
 
       // Navigate to email verification screen
       router.push({
         pathname: '/emailVerification',
-        params: { email: params.email },
+        params: { email: draft.email },
       });
     } catch (error: any) {
       console.error('Registration error:', error);

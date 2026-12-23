@@ -12,9 +12,12 @@ function AuthGuard() {
     const checkAuth = async () => {
       // Determine if the route is a protected admin segment
       const firstSegment = segments[0];
-      const isProtected = 
-        firstSegment === 'activities' || 
-        firstSegment === 'booking' || 
+      const isProtected =
+        firstSegment === 'activities' ||
+        firstSegment === 'booking' ||
+        firstSegment === 'shopping' ||
+        firstSegment === 'tour-guide' ||
+        firstSegment === 'notifications' ||
         firstSegment === 'home';
 
       if (isProtected) {
