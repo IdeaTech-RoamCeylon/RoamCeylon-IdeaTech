@@ -245,13 +245,16 @@ export interface VerificationRequest {
   } | null;
 }
 
-/** Fetch verification submissions (optionally filtered by status). Live data. */
+/** Fetch verification submissions (optionally filtered by status). Server-side only. */
 export async function getVerificationRequests(
   status?: string,
 ): Promise<VerificationRequest[] | null> {
   try {
     const qs = status ? `?status=${encodeURIComponent(status)}` : '';
+    const adminKey =
+      process.env.ADMIN_API_KEY || process.env.NHOST_ADMIN_SECRET || '';
     const res = await fetch(`${ADMIN_API_BASE_URL}/verification${qs}`, {
+      headers: adminKey ? { 'x-admin-api-key': adminKey } : undefined,
       cache: 'no-store',
     });
     if (!res.ok) throw new Error('Failed to fetch verification requests');
@@ -262,11 +265,11 @@ export async function getVerificationRequests(
   }
 }
 
-/** Approve a submission. Returns true on success. */
+/** Approve a submission via the server-side proxy route. Returns true on success. */
 export async function approveVerification(userId: string): Promise<boolean> {
   try {
     const res = await fetch(
-      `${ADMIN_API_BASE_URL}/verification/${userId}/approve`,
+      `/api/verification/${encodeURIComponent(userId)}/approve`,
       { method: 'PATCH' },
     );
     return res.ok;
@@ -275,14 +278,14 @@ export async function approveVerification(userId: string): Promise<boolean> {
   }
 }
 
-/** Reject a submission with an optional reason. Returns true on success. */
+/** Reject a submission via the server-side proxy route. Returns true on success. */
 export async function rejectVerification(
   userId: string,
   reason?: string,
 ): Promise<boolean> {
   try {
     const res = await fetch(
-      `${ADMIN_API_BASE_URL}/verification/${userId}/reject`,
+      `/api/verification/${encodeURIComponent(userId)}/reject`,
       {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
