@@ -51,9 +51,14 @@ export class PrismaService
         await this.$connect();
         this.logger.log('Connected to PostgreSQL via Prisma');
         return;
-      } catch {
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : String(err);
+        const code =
+          err !== null && typeof err === 'object' && 'code' in err
+            ? ` (${String((err as { code?: unknown }).code)})`
+            : '';
         this.logger.warn(
-          `DB connection attempt ${attempt}/${maxAttempts} failed. Retrying in ${delayMs / 1000}s…`,
+          `DB connection attempt ${attempt}/${maxAttempts} failed${code}: ${message}. Retrying in ${delayMs / 1000}s…`,
         );
         if (attempt === maxAttempts) {
           this.logger.error(
