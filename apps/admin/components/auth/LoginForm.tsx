@@ -84,7 +84,7 @@ export default function LoginForm({ nextPath }: LoginFormProps) {
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             className="block w-full rounded-xl border-0 py-2.5 px-4 bg-zinc-50 dark:bg-zinc-950 text-zinc-900 dark:text-zinc-50 shadow-sm ring-1 ring-inset ring-zinc-300 dark:ring-zinc-700 placeholder:text-zinc-400 focus:ring-2 focus:ring-inset focus:ring-blue-600 sm:text-sm sm:leading-6 transition-all disabled:opacity-60"
-            placeholder="admin@roamceylon.com"
+            placeholder="Enter your email address"
           />
         </div>
       </div>
