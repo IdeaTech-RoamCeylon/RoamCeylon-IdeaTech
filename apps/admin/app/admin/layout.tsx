@@ -1,8 +1,23 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { ReactNode } from "react";
 import AdminSidebarNav from "@/components/AdminSidebarNav";
+import SignOutButton from "@/components/auth/SignOutButton";
+import { getAdminSession } from "@/lib/auth-server";
 
-export default function AdminLayout({ children }: { children: ReactNode }) {
+export const dynamic = "force-dynamic";
+
+export default async function AdminLayout({ children }: { children: ReactNode }) {
+  const session = await getAdminSession();
+  if (!session) {
+    redirect("/");
+  }
+
+  const displayName = session.name || session.email || "Admin User";
+  const initial = displayName.charAt(0).toUpperCase();
+  const roleLabel =
+    session.role === "super_admin" ? "Super Admin" : "Administrator";
+
   return (
     <div className="flex h-screen bg-zinc-50 dark:bg-zinc-950 font-sans text-zinc-900 dark:text-zinc-50">
       {/* Sidebar */}
@@ -14,10 +29,20 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
         </div>
         <AdminSidebarNav />
         <div className="p-4 border-t border-zinc-200 dark:border-zinc-800">
-          <div className="flex items-center gap-3 px-3 py-2 text-sm font-medium text-zinc-600 dark:text-zinc-400">
-            <div className="w-8 h-8 rounded-full bg-zinc-200 dark:bg-zinc-800 animate-pulse"></div>
-            <span>Admin User</span>
+          <div className="flex items-center gap-3 px-3 py-2 text-sm font-medium text-zinc-700 dark:text-zinc-300">
+            <div className="w-8 h-8 rounded-full bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 flex items-center justify-center text-xs font-semibold shrink-0">
+              {initial}
+            </div>
+            <div className="min-w-0">
+              <p className="truncate text-sm font-medium" title={displayName}>
+                {displayName}
+              </p>
+              <p className="truncate text-xs text-zinc-500 dark:text-zinc-400">
+                {roleLabel}
+              </p>
+            </div>
           </div>
+          <SignOutButton />
         </div>
       </aside>
 

@@ -19,7 +19,7 @@ import { SystemHealthMonitor } from "../../../components/SystemHealthMonitor";
 import { PersonalizedRecommendations } from "../../../components/recommendations/PersonalizedRecommendations";
 
 
-export const revalidate = 60; // 60 seconds Cache for page level revalidation
+export const dynamic = 'force-dynamic';
 
 // ─── Engagement event display config ─────────────────────────────────────────
 const ENGAGEMENT_EVENTS: {

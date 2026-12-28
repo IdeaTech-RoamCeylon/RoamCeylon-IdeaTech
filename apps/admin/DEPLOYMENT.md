@@ -31,6 +31,10 @@ Expand the **Environment Variables** section and configure the following:
 | :--- | :--- | :--- |
 | `NEXT_PUBLIC_API_URL` | `https://api.yourdomain.com` | Production URL of the analytics/ML backend. Must be `https://` to avoid browser mixed-content blocks. |
 | `NEXT_PUBLIC_ADMIN_API_URL` | `https://admin-api.yourdomain.com` | Production URL of the verification backend. Must be `https://`. |
+| `ADMIN_API_KEY` | `<secret>` | Server-only API key matching `ADMIN_API_KEY` / `NHOST_ADMIN_SECRET` on `RoamCeylonAdmin/backend`. |
+| `NHOST_SUBDOMAIN` | `<subdomain>` | Server-only Nhost project subdomain for admin authentication. |
+| `NHOST_REGION` | `ap-southeast-1` | Server-only Nhost project region. |
+| `NHOST_JWT_SECRET` | `{"type":"HS256","key":"<secret>"}` | Server-only JWT secret matching Nhost Auth to verify session cookies. |
 | `NEXT_PUBLIC_ANALYTICS_DEBUG` | `false` | Disables developer HUD overlays in production. |
 | `ML_RECOMMENDATIONS_ALLOWLIST`| `admin` | User IDs with permanent access to ML recommendation testing. |
 | `ML_RECOMMENDATIONS_ROLLOUT_PCT` | `0` | Percentage rollout (0–100) of ML recommendation cards. |

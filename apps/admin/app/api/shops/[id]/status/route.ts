@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { requireAdminApiSession } from '@/lib/auth-server';
 
 const ADMIN_API_BASE_URL =
   process.env.NEXT_PUBLIC_ADMIN_API_URL || 'http://127.0.0.1:3001';
@@ -9,6 +10,9 @@ export async function PATCH(
   request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
+  const auth = await requireAdminApiSession();
+  if (auth.response) return auth.response;
+
   const { id } = await context.params;
   const adminKey = process.env.ADMIN_API_KEY || process.env.NHOST_ADMIN_SECRET;
   if (!adminKey) {
