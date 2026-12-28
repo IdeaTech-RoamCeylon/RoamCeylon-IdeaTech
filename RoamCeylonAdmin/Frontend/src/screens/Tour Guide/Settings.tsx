@@ -83,14 +83,18 @@ const Settings = () => {
         }
       };
       loadProfile();
-    }, [profile])
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [])
   );
 
   const handleLogout = async () => {
     setLoading(true);
     try {
       try {
-        await (nhost.auth as any).signOut();
+        const refreshToken = await SecureStore.getItemAsync('nhostRefreshToken');
+        if (refreshToken) {
+          await nhost.auth.signOut({ refreshToken });
+        }
       } catch (signOutErr) {
         console.warn('[Settings] Nhost client signOut warning:', signOutErr);
       }

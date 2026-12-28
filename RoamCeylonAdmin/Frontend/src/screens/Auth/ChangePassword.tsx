@@ -112,7 +112,10 @@ const ChangePassword = () => {
 
       // 2. Success, sign out via Nhost client first, then clear stored tokens
       try {
-        await (nhost.auth as any).signOut();
+        const storedRefreshToken = await SecureStore.getItemAsync('nhostRefreshToken');
+        if (storedRefreshToken) {
+          await nhost.auth.signOut({ refreshToken: storedRefreshToken });
+        }
       } catch (signOutErr) {
         console.warn('[ChangePassword] Nhost client signOut warning:', signOutErr);
       }
