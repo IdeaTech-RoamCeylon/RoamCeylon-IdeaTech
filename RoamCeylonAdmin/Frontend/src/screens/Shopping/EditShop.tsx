@@ -14,6 +14,7 @@ import {
   Platform,
   Linking,
   Alert,
+  TouchableWithoutFeedback,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Image } from 'expo-image';
@@ -23,6 +24,15 @@ import { useRouter, useLocalSearchParams } from 'expo-router';
 import * as SecureStore from 'expo-secure-store';
 import * as ImagePicker from 'expo-image-picker';
 
+const CATEGORIES = [
+  'Artisan Goods',
+  'Clothing & Apparel',
+  'Jewelry & Accessories',
+  'Food & Beverages',
+  'Souvenirs & Gifts',
+  'Health & Wellness',
+  'Other',
+];
 
 const EditShop = () => {
   const insets = useSafeAreaInsets();
@@ -54,6 +64,7 @@ const EditShop = () => {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [isPreviewVisible, setPreviewVisible] = useState(false);
+  const [isCategoryModalVisible, setCategoryModalVisible] = useState(false);
 
   const pickImage = async () => {
     let result = await ImagePicker.launchImageLibraryAsync({
@@ -338,11 +349,58 @@ const EditShop = () => {
 
           <View style={styles.inputGroup}>
             <Text style={styles.inputLabel}>Business Category</Text>
-            <TouchableOpacity style={styles.dropdownInput} activeOpacity={0.7}>
-              <Text style={styles.dropdownText}>{category}</Text>
+            <TouchableOpacity
+              style={styles.dropdownInput}
+              activeOpacity={0.7}
+              onPress={() => setCategoryModalVisible(true)}
+            >
+              <Text style={styles.dropdownText}>{category || 'Select category'}</Text>
               <Feather name="chevron-down" size={20} color="#60646C" />
             </TouchableOpacity>
           </View>
+
+          {/* Category Selection Modal */}
+          <Modal
+            visible={isCategoryModalVisible}
+            transparent
+            animationType="fade"
+            onRequestClose={() => setCategoryModalVisible(false)}
+          >
+            <TouchableWithoutFeedback onPress={() => setCategoryModalVisible(false)}>
+              <View style={styles.modalOverlay}>
+                <TouchableWithoutFeedback>
+                  <View style={styles.modalContent}>
+                    <Text style={styles.modalTitle}>Select Category</Text>
+                    {CATEGORIES.map((item) => (
+                      <TouchableOpacity
+                        key={item}
+                        style={[
+                          styles.categoryOption,
+                          category === item && styles.categoryOptionSelected,
+                        ]}
+                        onPress={() => {
+                          setCategory(item);
+                          setCategoryModalVisible(false);
+                        }}
+                      >
+                        <Text
+                          style={[
+                            styles.categoryOptionText,
+                            category === item && styles.categoryOptionTextSelected,
+                          ]}
+                        >
+                          {item}
+                        </Text>
+                        {category === item && (
+                          <Feather name="check" size={20} color="#0E5E2F" />
+                        )}
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                </TouchableWithoutFeedback>
+              </View>
+            </TouchableWithoutFeedback>
+          </Modal>
 
           <View style={styles.inputGroup}>
             <Text style={styles.inputLabel}>Short Description</Text>
@@ -1134,6 +1192,45 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: '600',
     color: '#1C1917',
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.4)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 24,
+  },
+  modalContent: {
+    width: '100%',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
+    padding: 20,
+  },
+  modalTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: '#1C1917',
+    marginBottom: 16,
+  },
+  categoryOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 14,
+    paddingHorizontal: 12,
+    borderRadius: 12,
+  },
+  categoryOptionSelected: {
+    backgroundColor: '#F0F9F4',
+  },
+  categoryOptionText: {
+    fontSize: 16,
+    color: '#374151',
+    fontWeight: '500',
+  },
+  categoryOptionTextSelected: {
+    color: '#0E5E2F',
+    fontWeight: '700',
   },
 });
 
