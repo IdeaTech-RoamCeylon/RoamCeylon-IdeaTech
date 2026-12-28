@@ -297,3 +297,62 @@ export async function rejectVerification(
     return false;
   }
 }
+
+// ─── Shop Review / Approval (RoamCeylon Admin backend) ───────────────────────
+export type ShopStatus = 'active' | 'under_review' | 'inactive';
+
+export interface AdminShop {
+  id: string;
+  ownerId: string;
+  name: string;
+  category: string;
+  description: string;
+  location: string;
+  coverImageUrl: string;
+  status: ShopStatus;
+  hoursEnabled: boolean;
+  hoursText: string;
+  website: string;
+  instagram: string;
+  facebook: string;
+  tiktok: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** Fetch all shops (optionally filtered by status). Server-side or client-side. */
+export async function getAdminShops(
+  status?: ShopStatus,
+): Promise<AdminShop[] | null> {
+  try {
+    const qs = status ? `?status=${encodeURIComponent(status)}` : '';
+    const res = await fetch(`${ADMIN_API_BASE_URL}/shops${qs}`, {
+      cache: 'no-store',
+    });
+    if (!res.ok) throw new Error('Failed to fetch shops');
+    const json = await res.json();
+    return Array.isArray(json) ? json : (json.data ?? []);
+  } catch {
+    return null;
+  }
+}
+
+/** Update a shop's status via the server-side proxy route. Returns true on success. */
+export async function updateShopStatus(
+  shopId: string,
+  status: ShopStatus,
+): Promise<boolean> {
+  try {
+    const res = await fetch(
+      `/api/shops/${encodeURIComponent(shopId)}/status`,
+      {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status }),
+      },
+    );
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
