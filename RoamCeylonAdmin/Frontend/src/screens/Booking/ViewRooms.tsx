@@ -15,6 +15,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter, useFocusEffect } from 'expo-router';
 import * as SecureStore from 'expo-secure-store';
 import { ensureVerified } from '@/utils/verification';
+import { ensureHotelDetails } from '@/utils/hotelDetails';
 import type { Room, RoomStatus } from '@/types/booking.types';
 
 const { width: _width } = Dimensions.get('window');
@@ -251,11 +252,13 @@ const ViewRooms = () => {
       <View style={styles.fabContainer}>
         <TouchableOpacity
           style={styles.fab}
-          onPress={() =>
-            ensureVerified(router, '/booking/businessVerification').then(
-              (ok) => ok && router.push('/booking/addRoom' as any),
-            )
-          }
+          onPress={async () => {
+            const verified = await ensureVerified(router, '/booking/businessVerification');
+            if (!verified) return;
+            const hasHotel = await ensureHotelDetails(router);
+            if (!hasHotel) return;
+            router.push('/booking/addRoom' as any);
+          }}
           activeOpacity={0.8}
         >
           <Ionicons name="add" size={28} color="#FFFFFF" />

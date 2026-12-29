@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import {
   StyleSheet,
   View,
@@ -18,10 +18,11 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Image } from 'expo-image';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons, Feather } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import { useRouter, useFocusEffect } from 'expo-router';
 import * as SecureStore from 'expo-secure-store';
 import * as ImagePicker from 'expo-image-picker';
 import { uploadImages } from '@/utils/imageUpload';
+import { ensureHotelDetails } from '@/utils/hotelDetails';
 
 const ROOM_TYPES = [
   'Deluxe Room',
@@ -63,6 +64,13 @@ const AddRoom = () => {
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isTypeModalVisible, setTypeModalVisible] = useState(false);
+
+  // Guard direct navigation (e.g. deep link) to /booking/addRoom
+  useFocusEffect(
+    useCallback(() => {
+      ensureHotelDetails(router, true);
+    }, [router]),
+  );
 
   const toggleAmenity = (name: string) => {
     setSelectedAmenities((prev) =>

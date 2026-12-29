@@ -17,6 +17,7 @@ import { useRouter, useFocusEffect } from 'expo-router';
 import * as SecureStore from 'expo-secure-store';
 import { useNotifications } from '../../utils/notificationsStore';
 import { ensureVerified } from '@/utils/verification';
+import { ensureHotelDetails } from '@/utils/hotelDetails';
 import type { Room, RoomStatus } from '@/types/booking.types';
 
 const { width: _width } = Dimensions.get('window');
@@ -95,6 +96,14 @@ const BookingHomeScreen = () => {
       };
     }, []),
   );
+
+  const handleAddRoom = async () => {
+    const verified = await ensureVerified(router, '/booking/businessVerification');
+    if (!verified) return;
+    const hasHotel = await ensureHotelDetails(router);
+    if (!hasHotel) return;
+    router.push('/booking/addRoom' as any);
+  };
 
   const availableCount = rooms.filter((r) => r.status === 'available').length;
 
@@ -230,11 +239,7 @@ const BookingHomeScreen = () => {
               <TouchableOpacity
                 style={styles.emptyButton}
                 activeOpacity={0.8}
-                onPress={() =>
-                  ensureVerified(router, '/booking/businessVerification').then(
-                    (ok) => ok && router.push('/booking/addRoom' as any),
-                  )
-                }
+                onPress={handleAddRoom}
               >
                 <Feather name="plus" size={16} color="#FFFFFF" />
                 <Text style={styles.emptyButtonText}>Add Room</Text>
@@ -336,11 +341,7 @@ const BookingHomeScreen = () => {
       <TouchableOpacity
         style={[styles.fab, { bottom: insets.bottom + 24 }]}
         activeOpacity={0.8}
-        onPress={() =>
-                  ensureVerified(router, '/booking/businessVerification').then(
-                    (ok) => ok && router.push('/booking/addRoom' as any),
-                  )
-                }
+        onPress={handleAddRoom}
       >
         <LinearGradient
           colors={['#10B981', '#059669']}
