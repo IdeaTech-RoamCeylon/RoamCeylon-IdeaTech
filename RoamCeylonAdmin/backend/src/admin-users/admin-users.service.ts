@@ -226,48 +226,62 @@ export class AdminUsersService {
 
     // Also delete the Nhost Auth user so the account cannot immediately re-login
     // and recreate the adminUser record via POST /admin-users/sync.
-    const subdomain = process.env.NHOST_SUBDOMAIN;
-    const region = process.env.NHOST_REGION;
-    const adminSecret = process.env.NHOST_ADMIN_SECRET;
-    if (subdomain && region && adminSecret) {
-      try {
-        const graphqlUrl = `https://${subdomain}.hasura.${region}.nhost.run/v1/graphql`;
-        const res = await fetch(graphqlUrl, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-hasura-admin-secret': adminSecret,
-          },
-          body: JSON.stringify({
-            query: `mutation($id: uuid!) { deleteUser(id: $id) { id } }`,
-            variables: { id: userId },
-          }),
-        });
-        if (!res.ok) {
-          this.logger.warn(
-            `Nhost deleteUser HTTP ${res.status} for ${userId}: ${await res.text().catch(() => '')}`,
-          );
-        } else {
-          const json = (await res.json().catch(() => null)) as {
-            errors?: unknown[];
-          } | null;
-          if (json?.errors?.length) {
+    // Try direct PostgreSQL deletion first (auth.users), falling back to Hasura GraphQL.
+    let deletedFromAuth = false;
+    try {
+      await this.prisma.$executeRaw`DELETE FROM auth.users WHERE id = ${userId}::uuid`;
+      deletedFromAuth = true;
+      this.logger.log(`Nhost auth.users row deleted via SQL: ${userId}`);
+    } catch (sqlErr) {
+      this.logger.warn(
+        `Direct SQL delete from auth.users failed for ${userId}: ${sqlErr}. Trying Hasura GraphQL fallback…`,
+      );
+    }
+
+    if (!deletedFromAuth) {
+      const subdomain = process.env.NHOST_SUBDOMAIN;
+      const region = process.env.NHOST_REGION;
+      const adminSecret = process.env.NHOST_ADMIN_SECRET;
+      if (subdomain && region && adminSecret) {
+        try {
+          const graphqlUrl = `https://${subdomain}.hasura.${region}.nhost.run/v1/graphql`;
+          const res = await fetch(graphqlUrl, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'x-hasura-admin-secret': adminSecret,
+            },
+            body: JSON.stringify({
+              query: `mutation($id: uuid!) { deleteUser(id: $id) { id } }`,
+              variables: { id: userId },
+            }),
+          });
+          if (!res.ok) {
             this.logger.warn(
-              `Nhost deleteUser GraphQL errors for ${userId}: ${JSON.stringify(json.errors)}`,
+              `Nhost deleteUser HTTP ${res.status} for ${userId}: ${await res.text().catch(() => '')}`,
             );
           } else {
-            this.logger.log(`Nhost Auth user deleted: ${userId}`);
+            const json = (await res.json().catch(() => null)) as {
+              errors?: unknown[];
+            } | null;
+            if (json?.errors?.length) {
+              this.logger.warn(
+                `Nhost deleteUser GraphQL errors for ${userId}: ${JSON.stringify(json.errors)}`,
+              );
+            } else {
+              this.logger.log(`Nhost Auth user deleted via GraphQL: ${userId}`);
+            }
           }
+        } catch (nhostErr) {
+          this.logger.warn(
+            `Failed to delete Nhost Auth user ${userId}: ${nhostErr}`,
+          );
         }
-      } catch (nhostErr) {
+      } else {
         this.logger.warn(
-          `Failed to delete Nhost Auth user ${userId}: ${nhostErr}`,
+          `Skipping Nhost deleteUser GraphQL fallback for ${userId}: NHOST_SUBDOMAIN/NHOST_REGION/NHOST_ADMIN_SECRET not configured.`,
         );
       }
-    } else {
-      this.logger.warn(
-        `Skipping Nhost deleteUser for ${userId}: NHOST_SUBDOMAIN/NHOST_REGION/NHOST_ADMIN_SECRET not configured.`,
-      );
     }
 
     return { success: true };

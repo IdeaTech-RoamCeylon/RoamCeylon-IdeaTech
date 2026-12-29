@@ -203,6 +203,24 @@ describe('Security Guards & Authorization Controls', () => {
       ).rejects.toThrow('This phone number is already in use by another account.');
     });
 
+    it('deletes both adminUser row and Nhost auth.users row in AdminUsersService.deleteProfile', async () => {
+      const prismaMock = {
+        adminUser: {
+          delete: jest.fn().mockResolvedValue({ id: 'u-del-1' }),
+        },
+        $executeRaw: jest.fn().mockResolvedValue(1),
+      };
+      const service = new AdminUsersService(prismaMock as never);
+
+      await expect(service.deleteProfile('u-del-1')).resolves.toEqual({
+        success: true,
+      });
+      expect(prismaMock.adminUser.delete).toHaveBeenCalledWith({
+        where: { id: 'u-del-1' },
+      });
+      expect(prismaMock.$executeRaw).toHaveBeenCalledTimes(1);
+    });
+
     it('blocks already-approved partner from self-downgrading via VerificationService.submit', async () => {
       const prismaMock = {
         businessVerification: {
