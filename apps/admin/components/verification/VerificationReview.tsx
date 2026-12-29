@@ -201,7 +201,7 @@ export default function VerificationReview({
                 <div className="flex items-start justify-between gap-4 mb-4">
                   <div className="min-w-0">
                     <p className="font-semibold text-zinc-900 dark:text-zinc-50 truncate">
-                      {r.user?.name || 'Unknown user'}
+                      {r.user?.name?.trim() || r.user?.email || 'Unknown user'}
                     </p>
                     <p className="text-sm text-zinc-500 truncate">
                       {r.user?.email || r.userId}
