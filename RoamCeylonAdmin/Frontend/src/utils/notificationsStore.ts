@@ -26,6 +26,39 @@ const getHeaders = async () => {
   };
 };
 
+const filterNotificationsByModule = (
+  allNotifications: Notification[],
+  module?: string,
+): Notification[] => {
+  if (module === 'activity') {
+    return allNotifications.filter(n =>
+      n.type?.toLowerCase().includes('activity') ||
+      n.title?.toLowerCase().includes('activity')
+    );
+  }
+  if (module === 'shopping') {
+    return allNotifications.filter(n =>
+      n.type?.toLowerCase().includes('shop') ||
+      n.title?.toLowerCase().includes('shop')
+    );
+  }
+  if (module === 'guide') {
+    return allNotifications.filter(n =>
+      n.type?.toLowerCase().includes('booking') ||
+      n.title?.toLowerCase().includes('booking')
+    );
+  }
+  if (module === 'booking') {
+    return allNotifications.filter(n =>
+      n.type?.toLowerCase().includes('hotel') ||
+      n.title?.toLowerCase().includes('hotel') ||
+      n.type?.toLowerCase().includes('room') ||
+      n.title?.toLowerCase().includes('room')
+    );
+  }
+  return allNotifications;
+};
+
 export const notificationsStore = {
   getNotifications: () => cachedNotifications,
   getUnreadCount: () => cachedUnreadCount,
@@ -68,13 +101,16 @@ export const notificationsStore = {
   },
   
   markRead: async (id: string) => {
+    const target = cachedNotifications.find(n => n.id === id);
+    if (!target || target.isRead) return;
+
     try {
       const headers = await getHeaders();
       // Optimistic update
       cachedNotifications = cachedNotifications.map(n => 
         n.id === id ? { ...n, isRead: true } : n
       );
-      cachedUnreadCount = Math.max(0, cachedUnreadCount - 1);
+      cachedUnreadCount = cachedNotifications.filter(n => !n.isRead).length;
       notificationsStore.notify();
 
       await fetch(`${getApiUrl()}/notifications/${id}/read`, {
@@ -108,52 +144,31 @@ export const notificationsStore = {
 };
 
 export const useNotifications = (module?: string) => {
-  const [state, setState] = useState({
-    notifications: notificationsStore.getNotifications(),
-    unreadCount: notificationsStore.getUnreadCount(),
-    error: notificationsStore.getError(),
-  });
+  const computeFiltered = () => {
+    const filtered = filterNotificationsByModule(
+      notificationsStore.getNotifications(),
+      module,
+    );
+    return {
+      notifications: filtered,
+      unreadCount: filtered.filter(n => !n.isRead).length,
+      error: notificationsStore.getError(),
+    };
+  };
+
+  const [state, setState] = useState(computeFiltered);
 
   useEffect(() => {
+    // Sync immediately for the requested module (avoids flashing unfiltered items)
+    setState(computeFiltered());
+
     // Initial fetch if empty
     if (notificationsStore.getNotifications().length === 0 && !notificationsStore.getError()) {
       notificationsStore.fetchData();
     }
 
     const unsubscribe = notificationsStore.subscribe(() => {
-      const allNotifications = notificationsStore.getNotifications();
-      let filteredNotifications = allNotifications;
-
-      // Basic filtering based on module parameter
-      if (module === 'activity') {
-        filteredNotifications = allNotifications.filter(n => 
-          n.type?.toLowerCase().includes('activity') || 
-          n.title?.toLowerCase().includes('activity')
-        );
-      } else if (module === 'shopping') {
-        filteredNotifications = allNotifications.filter(n => 
-          n.type?.toLowerCase().includes('shop') || 
-          n.title?.toLowerCase().includes('shop')
-        );
-      } else if (module === 'guide') {
-        filteredNotifications = allNotifications.filter(n => 
-          n.type?.toLowerCase().includes('booking') || 
-          n.title?.toLowerCase().includes('booking')
-        );
-      } else if (module === 'booking') {
-        filteredNotifications = allNotifications.filter(n => 
-          n.type?.toLowerCase().includes('hotel') || 
-          n.title?.toLowerCase().includes('hotel') ||
-          n.type?.toLowerCase().includes('room') ||
-          n.title?.toLowerCase().includes('room')
-        );
-      }
-
-      setState({
-        notifications: filteredNotifications,
-        unreadCount: filteredNotifications.filter(n => !n.isRead).length,
-        error: notificationsStore.getError(),
-      });
+      setState(computeFiltered());
     });
 
     // Polling for real-time updates

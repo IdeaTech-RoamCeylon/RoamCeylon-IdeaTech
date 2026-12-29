@@ -20,6 +20,7 @@ import { nhost } from '@/config/nhostClient';
 import { showToast } from '@/utils/toast';
 import { usePushNotifications } from '@/hooks/usePushNotifications';
 import { notificationsStore } from '@/utils/notificationsStore';
+import { getVerification, type VerificationStatus } from '@/utils/verification';
 
 const Settings = () => {
   const insets = useSafeAreaInsets();
@@ -30,6 +31,7 @@ const Settings = () => {
   const [pushNotifications, setPushNotifications] = useState(false);
 
   const [loading, setLoading] = useState(false);
+  const [verificationStatus, setVerificationStatus] = useState<VerificationStatus>('none');
 
   // Profile State
   const [profile, setProfile] = useState({
@@ -83,6 +85,9 @@ const Settings = () => {
         }
       };
       loadProfile();
+      getVerification().then((rec) => {
+        if (rec?.status) setVerificationStatus(rec.status);
+      });
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [])
   );
@@ -159,15 +164,36 @@ const Settings = () => {
                 </Text>
               </View>
             )}
-            <View style={styles.verifiedBadge}>
-              <Ionicons name="checkmark-sharp" size={12} color="#0F3D26" />
-            </View>
+            {verificationStatus === 'approved' && (
+              <View style={styles.verifiedBadge}>
+                <Ionicons name="checkmark-sharp" size={12} color="#0F3D26" />
+              </View>
+            )}
           </View>
 
-          {/* Guide Badge */}
+          {/* Status Badge */}
           <View style={styles.adminBadge}>
-            <Ionicons name="checkmark-circle" size={14} color="#FFFFFF" style={{ marginRight: 4 }} />
-            <Text style={styles.adminBadgeText}>VERIFIED ADMIN</Text>
+            <Ionicons
+              name={
+                verificationStatus === 'approved'
+                  ? 'checkmark-circle'
+                  : verificationStatus === 'pending'
+                    ? 'time'
+                    : 'alert-circle'
+              }
+              size={14}
+              color="#FFFFFF"
+              style={{ marginRight: 4 }}
+            />
+            <Text style={styles.adminBadgeText}>
+              {verificationStatus === 'approved'
+                ? 'VERIFIED ADMIN'
+                : verificationStatus === 'pending'
+                  ? 'PENDING REVIEW'
+                  : verificationStatus === 'rejected'
+                    ? 'VERIFICATION REJECTED'
+                    : 'UNVERIFIED ADMIN'}
+            </Text>
           </View>
 
           {/* Profile Name */}
@@ -341,7 +367,10 @@ const Settings = () => {
                         }
 
                         try {
-                          await (nhost.auth as any).signOut();
+                          const refreshToken = await SecureStore.getItemAsync('nhostRefreshToken');
+                          if (refreshToken) {
+                            await nhost.auth.signOut({ refreshToken });
+                          }
                         } catch (_e) { }
                         await SecureStore.deleteItemAsync('authToken');
                         await SecureStore.deleteItemAsync('nhostRefreshToken');

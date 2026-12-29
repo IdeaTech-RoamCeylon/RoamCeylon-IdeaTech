@@ -8,6 +8,7 @@ import {
   Switch,
   StatusBar,
   Platform,
+  Alert,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Image } from 'expo-image';
@@ -19,6 +20,7 @@ import { nhost } from '@/config/nhostClient';
 import { showToast } from '@/utils/toast';
 import { usePushNotifications } from '@/hooks/usePushNotifications';
 import { notificationsStore } from '@/utils/notificationsStore';
+import { getVerification, type VerificationStatus } from '@/utils/verification';
 
 const Settings = () => {
   const insets = useSafeAreaInsets();
@@ -29,6 +31,7 @@ const Settings = () => {
   const [pushNotifications, setPushNotifications] = useState(false);
 
   const [loading, setLoading] = useState(false);
+  const [verificationStatus, setVerificationStatus] = useState<VerificationStatus>('none');
 
   // Profile State
   const [profile, setProfile] = useState({
@@ -81,6 +84,9 @@ const Settings = () => {
         }
       };
       loadProfile();
+      getVerification().then((rec) => {
+        if (rec?.status) setVerificationStatus(rec.status);
+      });
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [])
   );
@@ -162,9 +168,11 @@ const Settings = () => {
                 </Text>
               </View>
             )}
-            <View style={styles.verifiedBadge}>
-              <Ionicons name="checkmark-sharp" size={12} color="#0F3D26" />
-            </View>
+            {verificationStatus === 'approved' && (
+              <View style={styles.verifiedBadge}>
+                <Ionicons name="checkmark-sharp" size={12} color="#0F3D26" />
+              </View>
+            )}
           </View>
 
           {/* Manager Badge */}
@@ -314,7 +322,52 @@ const Settings = () => {
             </Text>
           </TouchableOpacity>
 
-          <TouchableOpacity style={styles.deactivateButton} activeOpacity={0.7}>
+          <TouchableOpacity
+            style={styles.deactivateButton}
+            activeOpacity={0.7}
+            onPress={() => {
+              Alert.alert(
+                'Deactivate Account',
+                'Are you sure you want to deactivate your admin account? This action cannot be undone and your active listings will be removed.',
+                [
+                  { text: 'Cancel', style: 'cancel' },
+                  {
+                    text: 'Deactivate',
+                    style: 'destructive',
+                    onPress: async () => {
+                      setLoading(true);
+                      try {
+                        const token = await SecureStore.getItemAsync('authToken');
+                        const apiUrl = process.env.EXPO_PUBLIC_API_URL || 'http://192.168.8.198:3001';
+                        if (token) {
+                          const res = await fetch(`${apiUrl}/admin-users/me`, {
+                            method: 'DELETE',
+                            headers: { Authorization: `Bearer ${token}` },
+                          });
+                          if (!res.ok) throw new Error('Failed to deactivate account');
+                        }
+                        try {
+                          const refreshToken = await SecureStore.getItemAsync('nhostRefreshToken');
+                          if (refreshToken) {
+                            await nhost.auth.signOut({ refreshToken });
+                          }
+                        } catch (_e) { }
+                        await SecureStore.deleteItemAsync('authToken');
+                        await SecureStore.deleteItemAsync('nhostRefreshToken');
+                        await SecureStore.deleteItemAsync('userProfile');
+                        notificationsStore.reset();
+                        showToast.success('Account deactivated successfully', 'Goodbye');
+                        router.replace('/login');
+                      } catch (_err) {
+                        showToast.error('Failed to deactivate account', 'Error');
+                        setLoading(false);
+                      }
+                    },
+                  },
+                ],
+              );
+            }}
+          >
             <Text style={styles.deactivateText}>Deactivate Admin Account</Text>
           </TouchableOpacity>
         </View>
