@@ -4,6 +4,7 @@ import {
   ForbiddenException,
   Injectable,
   Logger,
+  NotFoundException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { Prisma } from '@prisma/client';
@@ -29,6 +30,7 @@ export interface AdminUser {
   preferences: Record<string, unknown> | null;
   createdAt: Date;
   updatedAt: Date;
+  deletedAt?: Date | null;
 }
 
 @Injectable()
@@ -90,6 +92,12 @@ export class AdminUsersService {
     }
 
     if (existing) {
+      if (existing.deletedAt) {
+        throw new ForbiddenException(
+          'This account has been deactivated. Contact support to restore it.',
+        );
+      }
+
       // Never allow role escalation or switching an already-assigned real role.
       const nextRole = isRealRole(existing.role)
         ? existing.role
@@ -178,7 +186,8 @@ export class AdminUsersService {
     const user = await this.prisma.adminUser.findUnique({
       where: { id: userId },
     });
-    return user ? { ...user, userId: user.id } : undefined;
+    if (!user || user.deletedAt) return undefined;
+    return { ...user, userId: user.id };
   }
 
   async updateProfile(
@@ -213,20 +222,113 @@ export class AdminUsersService {
     }
   }
 
+  /**
+   * Soft-deletes a partner account: sets `deletedAt` in `admin_users`,
+   * disables the Nhost Auth user, and revokes active refresh tokens.
+   */
   async deleteProfile(userId: string) {
+    const now = new Date();
     try {
-      await this.prisma.adminUser.delete({
+      await this.prisma.adminUser.update({
         where: { id: userId },
+        data: { deletedAt: now },
       });
-      this.logger.log(`Admin user deleted from DB: ${userId}`);
+      this.logger.log(`Admin user soft-deleted in DB: ${userId}`);
     } catch (error) {
-      this.logger.warn(`Failed to delete admin user ${userId}: ${error}`);
+      this.logger.warn(`Failed to soft-delete admin user ${userId}: ${error}`);
       return { success: false };
     }
 
-    // Also delete the Nhost Auth user so the account cannot immediately re-login
-    // and recreate the adminUser record via POST /admin-users/sync.
-    // Try direct PostgreSQL deletion first (auth.users), falling back to Hasura GraphQL.
+    try {
+      await this.prisma.$executeRaw`UPDATE auth.users SET disabled = true WHERE id = ${userId}::uuid`;
+      this.logger.log(`Nhost auth.users row disabled: ${userId}`);
+    } catch (sqlErr) {
+      this.logger.warn(
+        `Failed to disable Nhost auth.users row for ${userId}: ${sqlErr}`,
+      );
+    }
+
+    try {
+      await this.prisma.$executeRaw`DELETE FROM auth.refresh_tokens WHERE user_id = ${userId}::uuid`;
+      this.logger.log(`Nhost refresh tokens revoked for: ${userId}`);
+    } catch (sqlErr) {
+      this.logger.warn(
+        `Failed to revoke refresh tokens for ${userId}: ${sqlErr}`,
+      );
+    }
+
+    return { success: true };
+  }
+
+  /**
+   * Lists soft-deleted accounts (oldest deactivation first) with days elapsed.
+   */
+  async findDeactivated() {
+    const users = await this.prisma.adminUser.findMany({
+      where: { deletedAt: { not: null } },
+      orderBy: { deletedAt: 'asc' },
+    });
+    const nowMs = Date.now();
+    return users.map((user) => {
+      const deletedMs = user.deletedAt ? user.deletedAt.getTime() : nowMs;
+      const daysSinceDeleted = Math.max(
+        0,
+        Math.floor((nowMs - deletedMs) / 86_400_000),
+      );
+      return {
+        ...user,
+        userId: user.id,
+        daysSinceDeleted,
+      };
+    });
+  }
+
+  /**
+   * Restores a soft-deleted account and re-enables its Nhost Auth user.
+   */
+  async restoreProfile(userId: string) {
+    const existing = await this.prisma.adminUser.findUnique({
+      where: { id: userId },
+    });
+    if (!existing) {
+      throw new NotFoundException(`Admin user "${userId}" not found`);
+    }
+
+    const updated = await this.prisma.adminUser.update({
+      where: { id: userId },
+      data: { deletedAt: null },
+    });
+    this.logger.log(`Admin user restored in DB: ${userId}`);
+
+    try {
+      await this.prisma.$executeRaw`UPDATE auth.users SET disabled = false WHERE id = ${userId}::uuid`;
+      this.logger.log(`Nhost auth.users row re-enabled: ${userId}`);
+    } catch (sqlErr) {
+      this.logger.warn(
+        `Failed to re-enable Nhost auth.users row for ${userId}: ${sqlErr}`,
+      );
+    }
+
+    return { success: true, data: { ...updated, userId: updated.id } };
+  }
+
+  /**
+   * Permanently deletes a partner account from both `admin_users` and Nhost `auth.users`.
+   */
+  async permanentlyDeleteProfile(userId: string) {
+    const existing = await this.prisma.adminUser.findUnique({
+      where: { id: userId },
+    });
+    if (!existing) {
+      throw new NotFoundException(`Admin user "${userId}" not found`);
+    }
+
+    await this.prisma.adminUser.delete({
+      where: { id: userId },
+    });
+    this.logger.log(`Admin user permanently deleted from DB: ${userId}`);
+
+    // Delete the Nhost Auth user directly in PostgreSQL, with Hasura GraphQL fallback.
     let deletedFromAuth = false;
     try {
       await this.prisma.$executeRaw`DELETE FROM auth.users WHERE id = ${userId}::uuid`;
@@ -288,7 +390,9 @@ export class AdminUsersService {
   }
 
   async findAll() {
-    const users = await this.prisma.adminUser.findMany();
+    const users = await this.prisma.adminUser.findMany({
+      where: { deletedAt: null },
+    });
     return users.map((user) => ({ ...user, userId: user.id }));
   }
 }

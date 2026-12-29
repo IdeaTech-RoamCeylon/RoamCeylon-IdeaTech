@@ -5,6 +5,7 @@ import {
   Patch,
   Delete,
   Body,
+  Param,
   Req,
   UseGuards,
   Logger,
@@ -14,6 +15,7 @@ import {
 import { Request } from 'express';
 import { IsOptional, IsString, IsObject } from 'class-validator';
 import { NhostJwtGuard } from '../common/guards/nhost-jwt.guard';
+import { AdminGuard } from '../common/guards/admin.guard';
 import { AdminUsersService } from './admin-users.service';
 
 interface AuthRequest extends Request {
@@ -115,14 +117,51 @@ export class AdminUsersController {
   /**
    * DELETE /admin-users/me
    *
-   * Deactivates (deletes) the current authenticated user's profile.
+   * Soft-deletes (deactivates) the current authenticated user's profile.
    */
   @UseGuards(NhostJwtGuard)
   @Delete('me')
   async deleteMe(@Req() req: AuthRequest) {
     const { userId } = req.user;
-    this.logger.log(`Deactivating profile for user ${userId}`);
+    this.logger.log(`Soft-deleting profile for user ${userId}`);
     const result = await this.adminUsersService.deleteProfile(userId);
     return result;
+  }
+
+  /**
+   * GET /admin-users/deactivated
+   *
+   * Lists soft-deleted accounts for the admin portal with days since deletion.
+   */
+  @UseGuards(AdminGuard)
+  @Get('deactivated')
+  async listDeactivated() {
+    const data = await this.adminUsersService.findDeactivated();
+    return { data };
+  }
+
+  /**
+   * POST /admin-users/:id/restore
+   *
+   * Restores a soft-deleted partner account and re-enables its Nhost Auth user.
+   */
+  @UseGuards(AdminGuard)
+  @Post(':id/restore')
+  @HttpCode(HttpStatus.OK)
+  restore(@Param('id') id: string) {
+    this.logger.log(`Admin restoring account ${id}`);
+    return this.adminUsersService.restoreProfile(id);
+  }
+
+  /**
+   * DELETE /admin-users/:id/permanent
+   *
+   * Permanently deletes a partner account from both `admin_users` and Nhost `auth.users`.
+   */
+  @UseGuards(AdminGuard)
+  @Delete(':id/permanent')
+  permanentlyDelete(@Param('id') id: string) {
+    this.logger.log(`Admin permanently deleting account ${id}`);
+    return this.adminUsersService.permanentlyDeleteProfile(id);
   }
 }
