@@ -74,10 +74,12 @@ const BookingHomeScreen = () => {
               fetch(`${apiUrl()}/hotels/my`, { headers }),
             ]);
             if (roomsRes.ok && active) {
-              setRooms(await roomsRes.json());
+              const roomsText = await roomsRes.text();
+              setRooms(roomsText ? JSON.parse(roomsText) : []);
             }
             if (hotelRes.ok && active) {
-              const hotel = await hotelRes.json();
+              const hotelText = await hotelRes.text();
+              const hotel = hotelText ? JSON.parse(hotelText) : null;
               setHotelName(hotel?.name ?? '');
             }
           }

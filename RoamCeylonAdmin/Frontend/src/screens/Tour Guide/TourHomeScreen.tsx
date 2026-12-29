@@ -98,11 +98,26 @@ const TourHomeScreen = () => {
         setPackagesList(pkgs.slice(0, 3)); // Only show top 3
       }
 
-      // Fetch recent bookings
+      // Fetch upcoming active bookings (pending/confirmed, startDate >= today)
       const bookingsRes = await fetch(`${apiUrl}/tour-guide/bookings`, { headers });
       if (bookingsRes.ok) {
         const b = await bookingsRes.json();
-        setBookingsList(b.slice(0, 3)); // Only show top 3
+        const list = Array.isArray(b) ? b : [];
+        const todayStart = new Date();
+        todayStart.setHours(0, 0, 0, 0);
+        const upcoming = list
+          .filter(
+            (item: any) =>
+              (item.status === 'pending' || item.status === 'confirmed') &&
+              item.startDate &&
+              new Date(item.startDate) >= todayStart,
+          )
+          .sort(
+            (a: any, c: any) =>
+              new Date(a.startDate).getTime() - new Date(c.startDate).getTime(),
+          )
+          .slice(0, 3);
+        setBookingsList(upcoming);
       }
     } catch (error) {
       console.error('Failed to fetch tour dashboard data:', error);

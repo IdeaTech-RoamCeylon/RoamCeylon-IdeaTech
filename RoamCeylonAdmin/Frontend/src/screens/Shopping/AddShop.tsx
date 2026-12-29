@@ -22,6 +22,7 @@ import { useRouter } from 'expo-router';
 import * as SecureStore from 'expo-secure-store';
 import * as ImagePicker from 'expo-image-picker';
 import { LinearGradient } from 'expo-linear-gradient';
+import LocationPickerModal from '@/components/LocationPickerModal';
 
 
 const CATEGORIES = [
@@ -61,6 +62,7 @@ const AddShop = () => {
   
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isCategoryModalVisible, setCategoryModalVisible] = useState(false);
+  const [isMapVisible, setMapVisible] = useState(false);
 
   const pickImage = async () => {
     let result = await ImagePicker.launchImageLibraryAsync({
@@ -314,13 +316,23 @@ const AddShop = () => {
 
           <View style={styles.inputGroup}>
             <Text style={styles.inputLabel}>Location</Text>
-            <TextInput
-              style={styles.textInput}
-              value={location}
-              onChangeText={setLocation}
-              placeholder="e.g. Colombo, Sri Lanka"
-              placeholderTextColor="#9CA3AF"
-            />
+            <View style={styles.locationRow}>
+              <TextInput
+                style={[styles.textInput, styles.locationInput]}
+                value={location}
+                onChangeText={setLocation}
+                placeholder="e.g. Colombo, Sri Lanka"
+                placeholderTextColor="#9CA3AF"
+              />
+              <TouchableOpacity
+                style={styles.mapPickerButton}
+                activeOpacity={0.7}
+                onPress={() => setMapVisible(true)}
+                accessibilityLabel="Pick location on map"
+              >
+                <Ionicons name="map-outline" size={22} color="#0E5E2F" />
+              </TouchableOpacity>
+            </View>
           </View>
 
           <View style={styles.switchCardContainer}>
@@ -451,6 +463,17 @@ const AddShop = () => {
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
+
+      <LocationPickerModal
+        visible={isMapVisible}
+        onClose={() => setMapVisible(false)}
+        initialAddress={location}
+        searchPlaceholder="Search shop location..."
+        onConfirm={(address) => {
+          if (address) setLocation(address);
+          setMapVisible(false);
+        }}
+      />
     </View>
   );
 };
@@ -459,6 +482,24 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: '#FAFAFA',
+  },
+  locationRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  locationInput: {
+    flex: 1,
+  },
+  mapPickerButton: {
+    width: 52,
+    height: 52,
+    borderRadius: 14,
+    backgroundColor: '#E8F5E9',
+    borderWidth: 1,
+    borderColor: '#C8E6C9',
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   headerGradient: {
     width: '100%',

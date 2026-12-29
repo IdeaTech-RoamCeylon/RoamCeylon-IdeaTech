@@ -79,7 +79,8 @@ const HotelDetails = () => {
               headers: { Authorization: `Bearer ${accessToken}` },
             });
             if (res.ok && active) {
-              const hotel: Hotel | null = await res.json();
+              const hotelText = await res.text();
+              const hotel: Hotel | null = hotelText ? JSON.parse(hotelText) : null;
               if (hotel) {
                 setName(hotel.name ?? '');
                 setCategory(hotel.category ?? '');
