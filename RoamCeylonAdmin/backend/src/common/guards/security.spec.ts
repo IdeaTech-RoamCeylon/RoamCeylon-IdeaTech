@@ -1,6 +1,7 @@
 import { createHmac } from 'crypto';
 import {
   BadRequestException,
+  ConflictException,
   ExecutionContext,
   ForbiddenException,
   UnauthorizedException,
@@ -180,6 +181,26 @@ describe('Security Guards & Authorization Controls', () => {
       await expect(
         service.sync('u1', { email: 'a@b.com', role: 'admin' }, 'user'),
       ).rejects.toThrow(ForbiddenException);
+    });
+
+    it('throws ConflictException (409) with user-friendly message on duplicate phone (P2002) in updateProfile', async () => {
+      const p2002 = Object.assign(new Error('Unique constraint failed'), {
+        code: 'P2002',
+        meta: { target: ['phoneNumber'] },
+      });
+      const prismaMock = {
+        adminUser: {
+          update: jest.fn().mockRejectedValue(p2002),
+        },
+      };
+      const service = new AdminUsersService(prismaMock as never);
+
+      await expect(
+        service.updateProfile('u1', { phoneNumber: '0771234567' }),
+      ).rejects.toThrow(ConflictException);
+      await expect(
+        service.updateProfile('u1', { phoneNumber: '0771234567' }),
+      ).rejects.toThrow('This phone number is already in use by another account.');
     });
 
     it('blocks already-approved partner from self-downgrading via VerificationService.submit', async () => {

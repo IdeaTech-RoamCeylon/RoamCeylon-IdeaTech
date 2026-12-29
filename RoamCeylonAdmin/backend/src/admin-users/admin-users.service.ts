@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Injectable,
   Logger,
@@ -94,22 +95,27 @@ export class AdminUsersService {
         ? existing.role
         : (validatedRole ?? existing.role);
 
-      const updated = await this.prisma.adminUser.update({
-        where: { id: existing.id },
-        data: {
-          email: dto.email || existing.email,
-          name: dto.name || existing.name,
-          phoneNumber: dto.phoneNumber || existing.phoneNumber,
-          profile_picture: dto.profile_picture || existing.profile_picture,
-          preferences: (dto.preferences ??
-            existing.preferences) as Prisma.InputJsonValue,
-          role: nextRole,
-        },
-      });
-      this.logger.log(
-        `Admin user updated: ${updated.email} (role: ${updated.role})`,
-      );
-      return { ...updated, userId: updated.id };
+      try {
+        const updated = await this.prisma.adminUser.update({
+          where: { id: existing.id },
+          data: {
+            email: dto.email || existing.email,
+            name: dto.name || existing.name,
+            phoneNumber: dto.phoneNumber || existing.phoneNumber,
+            profile_picture: dto.profile_picture || existing.profile_picture,
+            preferences: (dto.preferences ??
+              existing.preferences) as Prisma.InputJsonValue,
+            role: nextRole,
+          },
+        });
+        this.logger.log(
+          `Admin user updated: ${updated.email} (role: ${updated.role})`,
+        );
+        return { ...updated, userId: updated.id };
+      } catch (error) {
+        this.handleUniqueConstraintError(error);
+        throw error;
+      }
     }
 
     // 2. Create new if not found — a valid partner/admin role is mandatory.
@@ -118,23 +124,54 @@ export class AdminUsersService {
         'A valid partner role is required to create an admin user.',
       );
     }
-    const created = await this.prisma.adminUser.create({
-      data: {
-        id: userId,
-        email: dto.email || null,
-        name: dto.name || null,
-        phoneNumber: dto.phoneNumber || null,
-        profile_picture: dto.profile_picture || null,
-        role: validatedRole,
-        preferences: (dto.preferences ??
-          Prisma.DbNull) as Prisma.InputJsonValue,
-      },
-    });
+    try {
+      const created = await this.prisma.adminUser.create({
+        data: {
+          id: userId,
+          email: dto.email || null,
+          name: dto.name || null,
+          phoneNumber: dto.phoneNumber || null,
+          profile_picture: dto.profile_picture || null,
+          role: validatedRole,
+          preferences: (dto.preferences ??
+            Prisma.DbNull) as Prisma.InputJsonValue,
+        },
+      });
 
-    this.logger.log(
-      `Admin user created: ${created.email} (role: ${created.role})`,
-    );
-    return { ...created, userId: created.id };
+      this.logger.log(
+        `Admin user created: ${created.email} (role: ${created.role})`,
+      );
+      return { ...created, userId: created.id };
+    } catch (error) {
+      this.handleUniqueConstraintError(error);
+      throw error;
+    }
+  }
+
+  private handleUniqueConstraintError(error: unknown): void {
+    const code =
+      error instanceof Prisma.PrismaClientKnownRequestError
+        ? error.code
+        : error && typeof error === 'object' && 'code' in error
+          ? String((error as { code?: unknown }).code)
+          : undefined;
+    if (code === 'P2002') {
+      const meta =
+        error && typeof error === 'object' && 'meta' in error
+          ? (error as { meta?: { target?: string[] | string } }).meta
+          : undefined;
+      const target = Array.isArray(meta?.target)
+        ? meta.target.join(',')
+        : String(meta?.target ?? '');
+      if (target.toLowerCase().includes('email')) {
+        throw new ConflictException(
+          'This email address is already in use by another account.',
+        );
+      }
+      throw new ConflictException(
+        'This phone number is already in use by another account.',
+      );
+    }
   }
 
   async findById(userId: string) {
@@ -153,22 +190,27 @@ export class AdminUsersService {
       preferences?: Record<string, unknown> | null;
     },
   ) {
-    const updated = await this.prisma.adminUser.update({
-      where: { id: userId },
-      data: {
-        ...(dto.name !== undefined && { name: dto.name }),
-        ...(dto.phoneNumber !== undefined && { phoneNumber: dto.phoneNumber }),
-        ...(dto.profile_picture !== undefined && {
-          profile_picture: dto.profile_picture,
-        }),
-        ...(dto.preferences !== undefined && {
-          preferences: (dto.preferences ??
-            Prisma.DbNull) as Prisma.InputJsonValue,
-        }),
-      },
-    });
-    this.logger.log(`Admin user profile updated: ${updated.email}`);
-    return { ...updated, userId: updated.id };
+    try {
+      const updated = await this.prisma.adminUser.update({
+        where: { id: userId },
+        data: {
+          ...(dto.name !== undefined && { name: dto.name }),
+          ...(dto.phoneNumber !== undefined && { phoneNumber: dto.phoneNumber }),
+          ...(dto.profile_picture !== undefined && {
+            profile_picture: dto.profile_picture,
+          }),
+          ...(dto.preferences !== undefined && {
+            preferences: (dto.preferences ??
+              Prisma.DbNull) as Prisma.InputJsonValue,
+          }),
+        },
+      });
+      this.logger.log(`Admin user profile updated: ${updated.email}`);
+      return { ...updated, userId: updated.id };
+    } catch (error) {
+      this.handleUniqueConstraintError(error);
+      throw error;
+    }
   }
 
   async deleteProfile(userId: string) {
@@ -176,12 +218,59 @@ export class AdminUsersService {
       await this.prisma.adminUser.delete({
         where: { id: userId },
       });
-      this.logger.log(`Admin user deleted: ${userId}`);
-      return { success: true };
+      this.logger.log(`Admin user deleted from DB: ${userId}`);
     } catch (error) {
       this.logger.warn(`Failed to delete admin user ${userId}: ${error}`);
       return { success: false };
     }
+
+    // Also delete the Nhost Auth user so the account cannot immediately re-login
+    // and recreate the adminUser record via POST /admin-users/sync.
+    const subdomain = process.env.NHOST_SUBDOMAIN;
+    const region = process.env.NHOST_REGION;
+    const adminSecret = process.env.NHOST_ADMIN_SECRET;
+    if (subdomain && region && adminSecret) {
+      try {
+        const graphqlUrl = `https://${subdomain}.hasura.${region}.nhost.run/v1/graphql`;
+        const res = await fetch(graphqlUrl, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-hasura-admin-secret': adminSecret,
+          },
+          body: JSON.stringify({
+            query: `mutation($id: uuid!) { deleteUser(id: $id) { id } }`,
+            variables: { id: userId },
+          }),
+        });
+        if (!res.ok) {
+          this.logger.warn(
+            `Nhost deleteUser HTTP ${res.status} for ${userId}: ${await res.text().catch(() => '')}`,
+          );
+        } else {
+          const json = (await res.json().catch(() => null)) as {
+            errors?: unknown[];
+          } | null;
+          if (json?.errors?.length) {
+            this.logger.warn(
+              `Nhost deleteUser GraphQL errors for ${userId}: ${JSON.stringify(json.errors)}`,
+            );
+          } else {
+            this.logger.log(`Nhost Auth user deleted: ${userId}`);
+          }
+        }
+      } catch (nhostErr) {
+        this.logger.warn(
+          `Failed to delete Nhost Auth user ${userId}: ${nhostErr}`,
+        );
+      }
+    } else {
+      this.logger.warn(
+        `Skipping Nhost deleteUser for ${userId}: NHOST_SUBDOMAIN/NHOST_REGION/NHOST_ADMIN_SECRET not configured.`,
+      );
+    }
+
+    return { success: true };
   }
 
   async findAll() {
