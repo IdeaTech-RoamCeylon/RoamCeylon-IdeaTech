@@ -67,14 +67,17 @@ const UpdateActivity = () => {
   const [isTimeModalVisible, setTimeModalVisible] = useState(false);
   const [timeSelectorMode, setTimeSelectorMode] = useState<'start' | 'end'>('start');
 
-  const TIMES = Array.from({ length: 48 }, (_, i) => {
-    const hours = Math.floor(i / 2);
-    const minutes = i % 2 === 0 ? '00' : '30';
-    const ampm = hours < 12 ? 'AM' : 'PM';
-    const displayHours = hours % 12 === 0 ? 12 : hours % 12;
-    const formattedHours = displayHours < 10 ? `0${displayHours}` : displayHours;
-    return `${formattedHours}:${minutes} ${ampm}`;
-  });
+  const TIMES = [
+    ...Array.from({ length: 48 }, (_, i) => {
+      const hours = Math.floor(i / 2);
+      const minutes = i % 2 === 0 ? '00' : '30';
+      const ampm = hours < 12 ? 'AM' : 'PM';
+      const displayHours = hours % 12 === 0 ? 12 : hours % 12;
+      const formattedHours = displayHours < 10 ? `0${displayHours}` : displayHours;
+      return `${formattedHours}:${minutes} ${ampm}`;
+    }),
+    '11:59 PM',
+  ];
 
   const [isMapVisible, setMapVisible] = useState(false);
 
@@ -288,12 +291,13 @@ const UpdateActivity = () => {
 
       <KeyboardAvoidingView
         style={{ flex: 1 }}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         keyboardVerticalOffset={Platform.OS === 'ios' ? 80 : 0}
       >
         <ScrollView
           style={styles.scrollView}
           contentContainerStyle={[styles.scrollContent, { paddingBottom: insets.bottom + 100 }]}
+          keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
           bounces={true}
         >
@@ -670,7 +674,7 @@ const UpdateActivity = () => {
                   <TextInput
                     style={styles.iconTextInput}
                     value={participants}
-                    onChangeText={setParticipants}
+                    onChangeText={(t) => setParticipants(t.replace(/[^0-9]/g, ''))}
                     placeholder="e.g. 15"
                     placeholderTextColor="#9CA3AF"
                     keyboardType="numeric"

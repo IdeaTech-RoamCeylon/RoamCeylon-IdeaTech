@@ -91,6 +91,23 @@ const AddRoom = () => {
       return;
     }
 
+    const parsedSqft = squareFootage.trim() === '' ? 0 : parseInt(squareFootage, 10);
+    const parsedUnits = availableUnits.trim() === '' ? 1 : parseInt(availableUnits, 10);
+    const parsedRate = nightlyRate.trim() === '' ? 0 : parseFloat(nightlyRate.replace(/,/g, ''));
+
+    if (Number.isNaN(parsedSqft) || parsedSqft < 0) {
+      Alert.alert('Validation Error', 'Square footage must be 0 or greater.');
+      return;
+    }
+    if (Number.isNaN(parsedUnits) || parsedUnits < 0) {
+      Alert.alert('Validation Error', 'Available units must be 0 or greater.');
+      return;
+    }
+    if (Number.isNaN(parsedRate) || parsedRate < 0) {
+      Alert.alert('Validation Error', 'Nightly rate must be 0 or greater.');
+      return;
+    }
+
     setIsSubmitting(true);
     try {
       const accessToken = await SecureStore.getItemAsync('authToken');
@@ -116,10 +133,10 @@ const AddRoom = () => {
         body: JSON.stringify({
           name: roomName,
           roomType,
-          squareFootage: parseInt(squareFootage, 10) || 0,
+          squareFootage: parsedSqft,
           adults: adultsCount,
-          availableUnits: parseInt(availableUnits, 10) || 1,
-          nightlyRate: parseFloat(nightlyRate.replace(/,/g, '')) || 0,
+          availableUnits: parsedUnits,
+          nightlyRate: parsedRate,
           amenities: selectedAmenities,
           coverImageUrl: uploadedUrls[0] ?? '',
           galleryUrls: uploadedUrls,
@@ -135,13 +152,20 @@ const AddRoom = () => {
           );
           return;
         }
-        throw new Error(errorData);
+        let friendlyMessage = 'Could not create room. Please check your inputs and try again.';
+        try {
+          const parsed = JSON.parse(errorData) as { message?: string | string[] };
+          if (Array.isArray(parsed?.message)) friendlyMessage = parsed.message.join('\n');
+          else if (typeof parsed?.message === 'string' && parsed.message.trim()) friendlyMessage = parsed.message;
+        } catch { }
+        Alert.alert('Validation Error', friendlyMessage);
+        return;
       }
 
       router.back();
     } catch (error: any) {
       console.error('[AddRoom] Failed to create room:', error);
-      Alert.alert('Error', 'Could not create room. Please try again later.');
+      Alert.alert('Error', error?.message || 'Could not create room. Please try again later.');
     } finally {
       setIsSubmitting(false);
     }

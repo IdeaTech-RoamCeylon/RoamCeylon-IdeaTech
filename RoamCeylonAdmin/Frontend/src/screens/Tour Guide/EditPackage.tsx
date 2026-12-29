@@ -46,7 +46,12 @@ const EditPackage = () => {
 
   // Fetch initial data
   React.useEffect(() => {
-    if (!packageId) return;
+    if (!packageId) {
+      setLoading(false);
+      Alert.alert('Error', 'Package ID is missing.');
+      router.back();
+      return;
+    }
     const fetchDetails = async () => {
       try {
         const accessToken = await SecureStore.getItemAsync('authToken');
@@ -471,7 +476,45 @@ const EditPackage = () => {
         </TouchableOpacity>
 
         {/* Delete Package Button */}
-        <TouchableOpacity style={styles.deletePackageButton} activeOpacity={0.8}>
+        <TouchableOpacity
+          style={[styles.deletePackageButton, isSubmitting && { opacity: 0.6 }]}
+          activeOpacity={0.8}
+          disabled={isSubmitting}
+          onPress={() => {
+            Alert.alert(
+              'Delete Package',
+              'Are you sure you want to delete this tour package? This action cannot be undone.',
+              [
+                { text: 'Cancel', style: 'cancel' },
+                {
+                  text: 'Delete',
+                  style: 'destructive',
+                  onPress: async () => {
+                    setIsSubmitting(true);
+                    try {
+                      const accessToken = await SecureStore.getItemAsync('authToken');
+                      const apiUrl = process.env.EXPO_PUBLIC_API_URL || 'http://192.168.8.198:3001';
+                      const res = await fetch(`${apiUrl}/tour-guide/packages/${packageId}`, {
+                        method: 'DELETE',
+                        headers: { Authorization: `Bearer ${accessToken}` },
+                      });
+                      if (!res.ok) {
+                        const errText = await res.text().catch(() => '');
+                        throw new Error(errText || 'Failed to delete package.');
+                      }
+                      Alert.alert('Deleted', 'Tour package deleted successfully.');
+                      router.back();
+                    } catch (err: any) {
+                      Alert.alert('Error', err?.message || 'Could not delete package. Please try again.');
+                    } finally {
+                      setIsSubmitting(false);
+                    }
+                  },
+                },
+              ],
+            );
+          }}
+        >
           <Ionicons name="trash-outline" size={20} color="#DC3545" style={{ marginRight: 8 }} />
           <Text style={styles.deletePackageButtonText}>Delete Package</Text>
         </TouchableOpacity>

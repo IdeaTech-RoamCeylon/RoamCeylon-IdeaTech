@@ -165,12 +165,12 @@ const ActiveActivities = () => {
                   <Text style={styles.activityName} numberOfLines={1}>{activity.name}</Text>
                   <View style={styles.difficultyBadge}>
                     <MaterialCommunityIcons 
-                      name={activity.difficulty === 'hard' ? 'fire' : activity.difficulty === 'medium' ? 'trending-up' : 'leaf'} 
+                      name={activity.difficulty === 'hard' ? 'fire' : activity.difficulty === 'moderate' || activity.difficulty === 'medium' ? 'trending-up' : 'leaf'} 
                       size={12} 
-                      color={activity.difficulty === 'hard' ? '#EF4444' : activity.difficulty === 'medium' ? '#F59E0B' : '#10B981'} 
+                      color={activity.difficulty === 'hard' ? '#EF4444' : activity.difficulty === 'moderate' || activity.difficulty === 'medium' ? '#F59E0B' : '#10B981'} 
                     />
                     <Text style={[styles.difficultyText, { 
-                      color: activity.difficulty === 'hard' ? '#EF4444' : activity.difficulty === 'medium' ? '#F59E0B' : '#10B981' 
+                      color: activity.difficulty === 'hard' ? '#EF4444' : activity.difficulty === 'moderate' || activity.difficulty === 'medium' ? '#F59E0B' : '#10B981' 
                     }]}>
                       {(activity.difficulty || 'easy').charAt(0).toUpperCase() + (activity.difficulty || 'easy').slice(1)}
                     </Text>

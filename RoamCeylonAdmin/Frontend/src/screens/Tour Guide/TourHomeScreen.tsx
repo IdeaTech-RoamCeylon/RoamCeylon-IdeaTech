@@ -362,7 +362,7 @@ const TourHomeScreen = () => {
                     <View style={styles.bookingInfoRow}>
                       <Ionicons name="location-outline" size={14} color="#6B7280" />
                       <Text style={styles.bookingInfoText} numberOfLines={1}>
-                        {booking.pickupLocation || '111'}
+                        {booking.pickupLocation || 'Location not provided'}
                       </Text>
                     </View>
                   </View>
@@ -372,7 +372,9 @@ const TourHomeScreen = () => {
                       <Text style={styles.pillBadgeUpcomingText}>{displayStatus}</Text>
                     </View>
                     <Text style={styles.bookingGuestsText}>
-                      {booking.guests ? `${booking.guests} bookings` : 'No bookings'}
+                      {booking.guests
+                        ? `${booking.guests} ${booking.guests === 1 ? 'guest' : 'guests'}`
+                        : 'No guests'}
                     </Text>
                   </View>
                 </TouchableOpacity>

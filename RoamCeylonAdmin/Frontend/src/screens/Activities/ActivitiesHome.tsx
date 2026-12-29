@@ -20,7 +20,7 @@ import { ensureVerified } from '@/utils/verification';
 const ActivitiesHome = () => {
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { unreadCount } = useNotifications();
+  const { unreadCount } = useNotifications('activity');
 
   // State
   const [loading, setLoading] = useState(true);
@@ -276,7 +276,7 @@ const ActivitiesHome = () => {
                   <View style={styles.imageBottomRow}>
                     <View style={styles.imageBadge}>
                       <MaterialCommunityIcons 
-                        name={activity.difficulty === 'hard' ? 'fire' : activity.difficulty === 'medium' ? 'signal-cellular-2' : 'leaf'} 
+                        name={activity.difficulty === 'hard' ? 'fire' : activity.difficulty === 'moderate' || activity.difficulty === 'medium' ? 'signal-cellular-2' : 'leaf'} 
                         size={11} 
                         color="#FFFFFF" 
                       />

@@ -80,7 +80,12 @@ const EditShop = () => {
   };
 
   useEffect(() => {
-    if (!id) return;
+    if (!id) {
+      setLoading(false);
+      Alert.alert('Error', 'Shop ID is missing.');
+      router.back();
+      return;
+    }
 
     const fetchShop = async () => {
       try {
@@ -127,7 +132,18 @@ const EditShop = () => {
   }, [id]);
 
   const handleSave = async () => {
-    if (!id || !shopName.trim() || !category.trim()) return;
+    if (!id) {
+      Alert.alert('Error', 'Shop ID is missing.');
+      return;
+    }
+    if (!shopName.trim()) {
+      Alert.alert('Missing Fields', 'Please enter a shop name.');
+      return;
+    }
+    if (!category.trim()) {
+      Alert.alert('Missing Fields', 'Please select a business category.');
+      return;
+    }
     
     setIsSubmitting(true);
     try {
@@ -193,9 +209,19 @@ const EditShop = () => {
 
       if (response.ok) {
         router.back();
+      } else {
+        const errText = await response.text().catch(() => '');
+        let friendlyMessage = 'Could not save shop changes. Please try again.';
+        try {
+          const parsed = JSON.parse(errText) as { message?: string | string[] };
+          if (Array.isArray(parsed?.message)) friendlyMessage = parsed.message.join('\n');
+          else if (typeof parsed?.message === 'string' && parsed.message.trim()) friendlyMessage = parsed.message;
+        } catch { }
+        Alert.alert('Error', friendlyMessage);
       }
-    } catch (error) {
+    } catch (error: any) {
       console.error('Failed to update shop:', error);
+      Alert.alert('Error', error?.message || 'Could not update shop. Please try again.');
     } finally {
       setIsSubmitting(false);
     }
@@ -280,12 +306,13 @@ const EditShop = () => {
 
       <KeyboardAvoidingView
         style={{ flex: 1 }}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         keyboardVerticalOffset={Platform.OS === 'ios' ? 80 : 0}
       >
         <ScrollView
           style={styles.scrollView}
           contentContainerStyle={[styles.scrollContent, { paddingBottom: insets.bottom + 100 }]}
+          keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
           bounces={true}
         >
@@ -612,10 +639,10 @@ const EditShop = () => {
                   
                   <View style={styles.previewRatingRow}>
                     <Ionicons name="star" size={18} color="#FBBF24" />
-                    <Text style={styles.previewRatingText}>New Shop</Text>
+                    <Text style={styles.previewRatingText}>{shopName || 'Unnamed Shop'}</Text>
                     <Text style={styles.previewRatingDot}>•</Text>
                     <Ionicons name="location" size={16} color="#6B7280" style={{ marginRight: 4 }} />
-                    <Text style={styles.previewLocationText}>Colombo, Sri Lanka</Text>
+                    <Text style={styles.previewLocationText}>{location || 'Location not set'}</Text>
                   </View>
                 </View>
 
