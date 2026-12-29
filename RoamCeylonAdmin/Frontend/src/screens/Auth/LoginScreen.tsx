@@ -10,6 +10,7 @@ import {
   ScrollView,
   Dimensions,
   BackHandler,
+  Alert,
 } from 'react-native';
 import { Image } from 'expo-image';
 import { useRouter, useLocalSearchParams } from 'expo-router';
@@ -140,6 +141,7 @@ const LoginScreen = () => {
 
       // Sync to backend — non-fatal; wrap in its own try/catch so a network
       // error (backend unreachable, no Wi-Fi, etc.) doesn't break the login flow.
+      let syncedRole: string | undefined;
       try {
         const syncRes = await fetch(`${apiUrl}/admin-users/sync`, {
           method: 'POST',
@@ -154,14 +156,18 @@ const LoginScreen = () => {
           const syncError = await syncRes.text().catch(() => 'unknown error');
           console.error('[AdminSync] Sync failed:', syncRes.status, syncError);
         } else {
+          const syncedUser = await syncRes.json().catch(() => null);
+          if (syncedUser?.role && typeof syncedUser.role === 'string') {
+            syncedRole = syncedUser.role;
+          }
           console.log('[AdminSync] Sync successful:', syncRes.status);
         }
       } catch (syncErr) {
         console.warn('[AdminSync] Network error during sync (non-fatal):', syncErr);
       }
 
-      // Navigate to the role-based screen
-      const userRole = syncPayload.role || nhostUser?.metadata?.role || '';
+      // Prefer the authoritative role returned by the backend database
+      const userRole = syncedRole || syncPayload.role || nhostUser?.metadata?.role || '';
       if (userRole === 'activity_provider' || userRole === 'activity_manager') {
         router.replace('/activities/home' as any);
       } else if (userRole === 'hotel_manager') {
@@ -179,24 +185,45 @@ const LoginScreen = () => {
       const msg =
         error?.message ||
         (error?.body as any)?.error?.message ||
+        (error?.body as any)?.message ||
         'Invalid email or password. Please try again.';
+      const errCode =
+        error?.error ||
+        (error?.body as any)?.error?.error ||
+        (error?.body as any)?.error ||
+        '';
+      const combined = `${msg} ${errCode}`.toLowerCase();
 
       // Detect unverified email
       const isUnverified =
-        typeof msg === 'string' &&
-        (msg.toLowerCase().includes('unverified') ||
-         msg.toLowerCase().includes('email is not verified') ||
-         msg.toLowerCase().includes('verify'));
+        combined.includes('unverified') ||
+        combined.includes('email is not verified') ||
+        combined.includes('verify');
 
       if (isUnverified) {
-        showToast.info(
-          'Please verify your email before logging in.',
+        const targetEmail = email.trim().toLowerCase();
+        Alert.alert(
           'Email Not Verified',
+          'Please verify your email before logging in.',
+          [
+            {
+              text: 'Verify Email',
+              onPress: () =>
+                router.push({
+                  pathname: '/emailVerification',
+                  params: { email: targetEmail },
+                }),
+            },
+          ],
+          {
+            cancelable: true,
+            onDismiss: () =>
+              router.push({
+                pathname: '/emailVerification',
+                params: { email: targetEmail },
+              }),
+          },
         );
-        router.push({
-          pathname: '/emailVerification',
-          params: { email: email.trim().toLowerCase() },
-        });
       } else {
         showToast.error(msg, 'Login Failed');
       }

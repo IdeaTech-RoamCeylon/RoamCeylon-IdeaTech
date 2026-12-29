@@ -9,6 +9,19 @@ import {
 import { useRouter } from 'expo-router';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
+import * as SecureStore from 'expo-secure-store';
+
+const SYSTEM_ROLES = new Set(['user', 'me', 'anonymous', 'public']);
+
+const getRouteForRole = (role?: string) => {
+  if (role === 'activity_provider' || role === 'activity_manager') {
+    return '/activities/home';
+  }
+  if (role === 'hotel_manager') return '/booking/home';
+  if (role === 'tour_guide') return '/tour-guide/home';
+  if (role === 'shop_partner') return '/shopping/home';
+  return '/home';
+};
 
 const { width, height } = Dimensions.get('window');
 
@@ -75,13 +88,52 @@ const SplashScreen = () => {
       shimmerLoop.start();
     });
 
-    // Navigate to register after 2s
-    const timer = setTimeout(() => {
+    // Check existing session and route accordingly after 2s
+    let cancelled = false;
+    const timer = setTimeout(async () => {
       shimmerLoop.stop();
-      router.replace('/login');
+      try {
+        const token = await SecureStore.getItemAsync('authToken');
+        if (!token) {
+          if (!cancelled) router.replace('/login');
+          return;
+        }
+        const apiUrl = process.env.EXPO_PUBLIC_API_URL || 'http://192.168.8.198:3001';
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 5000);
+        try {
+          const res = await fetch(`${apiUrl}/admin-users/me`, {
+            headers: { Authorization: `Bearer ${token}` },
+            signal: controller.signal,
+          });
+          clearTimeout(timeoutId);
+          if (res.status === 401) {
+            await SecureStore.deleteItemAsync('authToken');
+            await SecureStore.deleteItemAsync('nhostRefreshToken');
+            if (!cancelled) router.replace('/login');
+            return;
+          }
+          if (res.ok) {
+            const json = await res.json().catch(() => null);
+            const role: string | undefined = json?.data?.role;
+            if (role && !SYSTEM_ROLES.has(role)) {
+              if (!cancelled) router.replace(getRouteForRole(role) as any);
+              return;
+            }
+          }
+        } catch {
+          clearTimeout(timeoutId);
+        }
+      } catch {
+        // Fall back to login if SecureStore or network fails
+      }
+      if (!cancelled) router.replace('/login');
     }, 2000);
 
-    return () => clearTimeout(timer);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

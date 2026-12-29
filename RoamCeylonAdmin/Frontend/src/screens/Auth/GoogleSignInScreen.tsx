@@ -109,19 +109,54 @@ const GoogleSignInScreen = () => {
       const apiUrl = process.env.EXPO_PUBLIC_API_URL;
 
       let existingRole: string | undefined;
+      let meData: {
+        name?: string;
+        email?: string;
+        phoneNumber?: string;
+        profile_picture?: string;
+        role?: string;
+      } | null = null;
       try {
         const meRes = await fetch(`${apiUrl}/admin-users/me`, {
           headers: { 'Authorization': `Bearer ${session.accessToken}` },
         });
-        if (meRes.ok) {
-          const meJson = await meRes.json();
-          existingRole = meJson?.data?.role;
+        if (!meRes.ok) {
+          console.warn('Failed to fetch admin profile:', meRes.status);
+          Alert.alert(
+            'Sign In Error',
+            'Unable to verify your profile right now. Please try again.',
+          );
+          if (router.canGoBack()) router.back();
+          return;
         }
+        const meJson = await meRes.json();
+        meData = meJson?.data ?? null;
+        existingRole = meData?.role;
       } catch (meErr) {
-        console.warn('Failed to fetch admin profile (non-fatal):', meErr);
+        console.warn('Failed to fetch admin profile:', meErr);
+        Alert.alert(
+          'Sign In Error',
+          'Unable to verify your profile right now. Please check your connection and try again.',
+        );
+        if (router.canGoBack()) router.back();
+        return;
       }
 
       if (isRealRole(existingRole)) {
+        // Persist user profile locally for instant access in Settings/EditProfile
+        try {
+          await SecureStore.setItemAsync(
+            'userProfile',
+            JSON.stringify({
+              name: meData?.name || userName,
+              email: meData?.email || userEmail,
+              phoneNumber: meData?.phoneNumber || '',
+              profile_picture: meData?.profile_picture || '',
+            }),
+          );
+        } catch (cacheErr) {
+          console.warn('Failed to cache Google userProfile (non-fatal):', cacheErr);
+        }
         // Returning partner — straight to their role home.
         routeByRole(existingRole);
       } else {

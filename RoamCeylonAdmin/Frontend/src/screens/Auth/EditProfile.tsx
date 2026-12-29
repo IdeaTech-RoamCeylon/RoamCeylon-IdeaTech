@@ -121,10 +121,6 @@ const EditProfile = () => {
 
   // Update profile handler
   const handleSave = async () => {
-    if (!name.trim()) {
-      showToast.error('Full name is required', 'Validation Error');
-      return;
-    }
     if (!phoneNumber.trim()) {
       showToast.error('Phone number is required', 'Validation Error');
       return;
@@ -194,7 +190,20 @@ const EditProfile = () => {
       if (!res.ok) {
         const errText = await res.text().catch(() => '');
         console.error('[EditProfile] Backend patch failed:', res.status, errText);
-        throw new Error('Failed to update profile on backend database');
+        let friendlyMessage = 'Failed to update profile. Please try again.';
+        try {
+          const parsed = JSON.parse(errText) as { message?: string | string[] };
+          if (Array.isArray(parsed?.message)) {
+            friendlyMessage = parsed.message.join('\n');
+          } else if (typeof parsed?.message === 'string' && parsed.message.trim()) {
+            friendlyMessage = parsed.message;
+          }
+        } catch {
+          if (res.status === 409) {
+            friendlyMessage = 'This phone number is already in use by another account.';
+          }
+        }
+        throw new Error(friendlyMessage);
       }
 
       // 2. Cache updated profile in SecureStore for instant UI synchronization
@@ -226,6 +235,7 @@ const EditProfile = () => {
               id: nhostUser.id,
               displayName: name.trim(),
               metadata: {
+                ...(nhostUser.metadata || {}),
                 phoneNumber: phoneNumber.trim(),
               },
             },
@@ -263,16 +273,16 @@ const EditProfile = () => {
 
       <KeyboardAvoidingView
         style={{ flex: 1 }}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
       >
         <ScrollView
           style={styles.scrollView}
           contentContainerStyle={[
             styles.scrollContent,
-            { paddingBottom: insets.bottom + 40 },
+            { paddingBottom: insets.bottom + 80 },
           ]}
-          showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
         >
           {/* Elegant Gradient Hero Banner */}
           <LinearGradient
