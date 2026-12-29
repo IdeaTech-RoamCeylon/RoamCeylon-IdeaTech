@@ -35,6 +35,11 @@ const MANAGEMENT: NavItem[] = [
     icon: 'M3 7l1.664-3.328A1 1 0 015.558 3h12.884a1 1 0 01.894.553L21 7m-18 0h18M5 7v11a2 2 0 002 2h10a2 2 0 002-2V7M9 11h6',
   },
   {
+    href: '/admin/deactivated-accounts',
+    label: 'Deactivated',
+    icon: 'M13 7a4 4 0 11-8 0 4 4 0 018 0zM9 14a6 6 0 00-6 6v1h12v-1a6 6 0 00-6-6zM21 12h-6',
+  },
+  {
     href: '#',
     label: 'Users',
     icon: 'M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z',

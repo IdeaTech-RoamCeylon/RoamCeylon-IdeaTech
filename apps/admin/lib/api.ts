@@ -356,3 +356,65 @@ export async function updateShopStatus(
     return false;
   }
 }
+
+// ─── Deactivated Accounts (Soft Delete Management) ───────────────────────────
+export interface DeactivatedAccount {
+  id: string;
+  userId: string;
+  name: string | null;
+  email: string | null;
+  phoneNumber: string | null;
+  role: string;
+  deletedAt: string | null;
+  daysSinceDeleted: number;
+  createdAt: string;
+}
+
+/** Fetch soft-deleted partner accounts. Server-side only. */
+export async function getDeactivatedAccounts(): Promise<
+  DeactivatedAccount[] | null
+> {
+  try {
+    const adminKey =
+      process.env.ADMIN_API_KEY || process.env.NHOST_ADMIN_SECRET || '';
+    const res = await fetch(`${ADMIN_API_BASE_URL}/admin-users/deactivated`, {
+      headers: adminKey ? { 'x-admin-api-key': adminKey } : undefined,
+      cache: 'no-store',
+    });
+    if (!res.ok) throw new Error('Failed to fetch deactivated accounts');
+    const json = await res.json();
+    return json.data;
+  } catch {
+    return null;
+  }
+}
+
+/** Permanently delete a deactivated account via the server-side proxy route. */
+export async function permanentlyDeleteAccount(
+  userId: string,
+): Promise<boolean> {
+  try {
+    const res = await fetch(
+      `/api/admin-users/${encodeURIComponent(userId)}/permanent`,
+      { method: 'DELETE' },
+    );
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+/** Restore a soft-deleted account via the server-side proxy route. */
+export async function restoreDeactivatedAccount(
+  userId: string,
+): Promise<boolean> {
+  try {
+    const res = await fetch(
+      `/api/admin-users/${encodeURIComponent(userId)}/restore`,
+      { method: 'POST' },
+    );
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
