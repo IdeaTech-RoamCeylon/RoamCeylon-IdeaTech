@@ -15,15 +15,32 @@ let listeners: Listener[] = [];
 let cachedNotifications: Notification[] = [];
 let cachedUnreadCount: number = 0;
 let cachedError: string | null = null;
+let isFetching = false;
+let sharedPollInterval: ReturnType<typeof setInterval> | null = null;
 
 const getApiUrl = () => process.env.EXPO_PUBLIC_API_URL || 'http://192.168.8.198:3001';
 
-const getHeaders = async () => {
+const getAuthHeaders = async () => {
   const token = await SecureStore.getItemAsync('authToken');
+  if (!token) return null;
   return {
     'Content-Type': 'application/json',
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    Authorization: `Bearer ${token}`,
   };
+};
+
+const startSharedPolling = () => {
+  if (sharedPollInterval) return;
+  sharedPollInterval = setInterval(() => {
+    notificationsStore.fetchData();
+  }, 15000);
+};
+
+const stopSharedPolling = () => {
+  if (sharedPollInterval) {
+    clearInterval(sharedPollInterval);
+    sharedPollInterval = null;
+  }
 };
 
 const filterNotificationsByModule = (
@@ -65,9 +82,12 @@ export const notificationsStore = {
   getError: () => cachedError,
   
   fetchData: async () => {
+    if (isFetching) return;
+    isFetching = true;
     try {
+      const headers = await getAuthHeaders();
+      if (!headers) return;
       cachedError = null;
-      const headers = await getHeaders();
       const res = await fetch(`${getApiUrl()}/notifications`, { headers });
       if (res.ok) {
         const data = await res.json();
@@ -82,12 +102,15 @@ export const notificationsStore = {
       cachedError = error.message || 'Fetch failed';
       console.error('Failed to fetch notifications:', error);
       notificationsStore.notify();
+    } finally {
+      isFetching = false;
     }
   },
 
   markAllRead: async () => {
     try {
-      const headers = await getHeaders();
+      const headers = await getAuthHeaders();
+      if (!headers) return;
       await fetch(`${getApiUrl()}/notifications/read-all`, {
         method: 'PATCH',
         headers,
@@ -105,7 +128,8 @@ export const notificationsStore = {
     if (!target || target.isRead) return;
 
     try {
-      const headers = await getHeaders();
+      const headers = await getAuthHeaders();
+      if (!headers) return;
       // Optimistic update
       cachedNotifications = cachedNotifications.map(n => 
         n.id === id ? { ...n, isRead: true } : n
@@ -125,6 +149,7 @@ export const notificationsStore = {
   },
 
   reset: () => {
+    stopSharedPolling();
     cachedNotifications = [];
     cachedUnreadCount = 0;
     cachedError = null;
@@ -133,8 +158,12 @@ export const notificationsStore = {
 
   subscribe: (listener: Listener) => {
     listeners.push(listener);
+    startSharedPolling();
     return () => {
       listeners = listeners.filter(l => l !== listener);
+      if (listeners.length === 0) {
+        stopSharedPolling();
+      }
     };
   },
 
@@ -171,14 +200,8 @@ export const useNotifications = (module?: string) => {
       setState(computeFiltered());
     });
 
-    // Polling for real-time updates
-    const pollInterval = setInterval(() => {
-      notificationsStore.fetchData();
-    }, 15000);
-
     return () => {
       unsubscribe();
-      clearInterval(pollInterval);
     };
   }, [module]);
 
