@@ -188,7 +188,7 @@ const AddPackage = () => {
         category,
         duration: parseInt(duration, 10),
         price: parseFloat(price),
-        status: publishImmediately ? 'active' : 'draft',
+        publishImmediately,
         highlights: highlights.filter(h => h.trim() !== ''),
         coverImageUrl,
         galleryUrls,

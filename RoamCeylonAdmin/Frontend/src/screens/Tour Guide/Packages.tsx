@@ -230,16 +230,14 @@ const Packages = () => {
                     </Text>
                   </View>
 
-                  {/* Floating Pencil Edit Icon Button (Active tours only) */}
-                  {pkg.status === 'active' && (
-                    <TouchableOpacity
-                      style={styles.pencilEditButton}
-                      activeOpacity={0.7}
-                      onPress={() => router.push(`/tour-guide/editPackage?id=${pkg.id}` as any)}
-                    >
-                      <Feather name="edit-2" size={14} color="#0E5E2F" />
-                    </TouchableOpacity>
-                  )}
+                  {/* Floating Pencil Edit Icon Button */}
+                  <TouchableOpacity
+                    style={styles.pencilEditButton}
+                    activeOpacity={0.7}
+                    onPress={() => router.push(`/tour-guide/editPackage?id=${pkg.id}` as any)}
+                  >
+                    <Feather name="edit-2" size={14} color="#0E5E2F" />
+                  </TouchableOpacity>
                 </View>
 
                 {/* Package Content */}
