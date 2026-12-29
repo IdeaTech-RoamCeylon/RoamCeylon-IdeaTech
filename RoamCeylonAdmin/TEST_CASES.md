@@ -324,16 +324,16 @@ Use this reference during test execution to distinguish **known codebase defects
 | # | Area | Status | Finding | Affected File(s) |
 |---|---|---|---|---|
 | 1 | Auth / Routing | **FIXED** | `AuthGuard` now guards `shopping`, `tour-guide`, and `notifications` in addition to `activities`, `booking`, `home`. | `Frontend/src/app/_layout.tsx` |
-| 2 | Password Reset | Open | `LinkSentScreen` Resend uses broken deep link `roamceylonadmin://reset-password` (route does not exist; should be `enterNewPassword`). | `Frontend/src/screens/Auth/LinkSentScreen.tsx` |
-| 3 | Google Sign-In | Open | Returning Google sign-in does not populate `SecureStore('userProfile')`, and a network error on `GET /admin-users/me` wrongly routes returning users to `/completeProfile`. | `Frontend/src/screens/Auth/GoogleSignInScreen.tsx` |
-| 4 | Edit Profile | Open | Optional GraphQL `updateUser` sets `metadata: { phoneNumber }`, potentially overwriting `metadata.role` & `metadata.isAdmin`; also validates read-only `name` as required. | `Frontend/src/screens/Auth/EditProfile.tsx` |
+| 2 | Password Reset | **FIXED** | `LinkSentScreen` Resend now uses `roamceylonadmin://enterNewPassword` (matching the existing route). | `Frontend/src/screens/Auth/LinkSentScreen.tsx` |
+| 3 | Google Sign-In | **FIXED** | Returning Google sign-in now caches `SecureStore('userProfile')` and shows an error instead of wrongly routing to `/completeProfile` on network/API failure. | `Frontend/src/screens/Auth/GoogleSignInScreen.tsx` |
+| 4 | Edit Profile | **FIXED** | Optional GraphQL `updateUser` now merges existing `nhostUser.metadata` instead of overwriting `role`/`isAdmin`; removed read-only `name` required check; surfaces friendly API error messages (e.g., `409 Conflict` duplicate phone). | `Frontend/src/screens/Auth/EditProfile.tsx`, `backend/src/admin-users/admin-users.service.ts` |
 | 5 | Logout / Cache | **FIXED** | Logout now clears `SecureStore('userProfile')` and resets `notificationsStore` across all 4 `Settings.tsx` screens and `HomeScreen.tsx`. | All 4 `Settings.tsx`, `HomeScreen.tsx`, `utils/notificationsStore.ts` |
-| 6 | Settings | Open | `Deactivate Admin Account` has no `onPress` in Booking & Shopping Settings (`Two-Factor Auth` & `Manage Properties/Shops/Listings` are unwired in all 4 modules). | `Booking/Settings.tsx`, `Shopping/Settings.tsx`, `Activities/Settings.tsx`, `Tour Guide/Settings.tsx` |
+| 6 | Settings | **FIXED (partial)** | `Deactivate Admin Account` is now wired in Booking & Shopping Settings, and `DELETE /admin-users/me` now also deletes the Nhost Auth user via GraphQL. All 4 Settings screens now fetch real verification status instead of hardcoding `"Verified"`. *(`Two-Factor Auth` & `Manage Properties/Shops/Listings` remain intentionally unimplemented.)* | `Booking/Settings.tsx`, `Shopping/Settings.tsx`, `Activities/Settings.tsx`, `Tour Guide/Settings.tsx`, `backend/src/admin-users/admin-users.service.ts` |
 | 7 | Security | **FIXED** | `GET /verification`, `PATCH /verification/:userId/approve`, and `PATCH /verification/:userId/reject` are now protected by `AdminGuard` (admin JWT or server-only `x-admin-api-key`). | `backend/src/verification/verification.controller.ts`, `common/guards/admin.guard.ts`, `apps/admin/app/api/verification/*` |
 | 8 | Verification | **FIXED** | `POST /verification/submit` now rejects already-`approved` users with `400 BadRequestException` and validates document URLs. | `backend/src/verification/verification.service.ts`, `submit-verification.dto.ts` |
 | 18 | Performance | **FIXED** | `[profile]` changed to `[]` in `useFocusEffect` in both `Activities/Settings.tsx` and `Tour Guide/Settings.tsx`, resolving the infinite `GET /admin-users/me` polling loop. | `Activities/Settings.tsx`, `Tour Guide/Settings.tsx` |
-| 22 | Tour Guide | Open | `AddPackage` sends `status` instead of `publishImmediately`; `ValidationPipe` strips it, so packages are always created as `active`. | `Frontend/src/screens/Tour Guide/AddPackage.tsx` |
-| 23 | Tour Guide | Open | `EditPackage` **Delete Package** button has no `onPress` handler. | `Frontend/src/screens/Tour Guide/EditPackage.tsx` |
+| 22 | Tour Guide | **FIXED** | `AddPackage` now sends `publishImmediately` boolean instead of `status`. | `Frontend/src/screens/Tour Guide/AddPackage.tsx` |
+| 23 | Tour Guide | **FIXED** | `EditPackage` **Delete Package** button is now wired with confirmation alert and `DELETE /tour-guide/packages/:id`. | `Frontend/src/screens/Tour Guide/EditPackage.tsx` |
 | 25 | Public Tour API | **FIXED (partial)** | `POST /public-tours/inquiries` now rejects `draft`/`inactive` packages and validates `@IsDateString()` / `@IsEmail()`. *(Still creates `TourBooking` rather than `TourInquiry`.)* | `backend/src/tour-guide/tour-guide.service.ts`, `create-public-inquiry.dto.ts` |
 | 26 | Security | **FIXED** | `NhostJwtGuard` now cryptographically verifies HS256/HS384/HS512 signatures with `timingSafeEqual`, pins algorithm, and enforces `exp`/`nbf`. | `backend/src/common/guards/nhost-jwt.guard.ts` |
 | 27 | Security | **FIXED** | `POST /notifications/send` is now protected by `AdminGuard` and validates payload via `SendNotificationDto`. | `backend/src/notifications/notifications.controller.ts` |
@@ -344,24 +344,24 @@ Use this reference during test execution to distinguish **known codebase defects
 ### A.2 Medium / Low Priority Known Defects
 | # | Area | Finding | Affected File(s) |
 |---|---|---|---|
-| 9 | Notifications | Tapping an already-read item optimistically decrements `unreadCount`; `ActivitiesHome` calls `useNotifications()` unfiltered; Mark All Read affects all modules. | `utils/notificationsStore.ts`, `ActivitiesHome.tsx` |
-| 10 | Hotel Rooms | Typing `0` in `Available Units` silently saves `1` (`parseInt(...) \|\| 1`). | `Booking/AddRoom.tsx`, `Booking/EditRoom.tsx` |
-| 11 | Shopping | **FIXED** — Category dropdown modal added to `EditShop.tsx`. | `Shopping/EditShop.tsx` |
-| 12 | Shopping | `EditShop` Preview modal hardcodes `"Colombo, Sri Lanka"` and `"New Shop"`. | `Shopping/EditShop.tsx` |
-| 13 | Shopping | `EditShop` silently returns on blank name and swallows save errors (`console.error` only). | `Shopping/EditShop.tsx` |
-| 14 | Shopping | Missing `id` query param causes infinite spinner on `EditShop`. | `Shopping/EditShop.tsx` |
-| 15 | Activities | `Max Participants` input is unsanitized (accepts letters -> `NaN`). | `Activities/NewActivity.tsx`, `UpdateActivity.tsx` |
-| 16 | Activities | Selecting Start Time `11:30 PM` leaves End Time modal empty and sets `endTime === startTime`. | `Activities/NewActivity.tsx`, `UpdateActivity.tsx` |
-| 17 | Activities | Stores difficulty `'moderate'` while list cards check `'medium'` (renders easy icon). | `ActivitiesHome.tsx`, `ActiveActivities.tsx` |
-| 19 | Tour Guide | `TourHomeScreen` fallback pickup location renders literal `'111'`. | `Tour Guide/TourHomeScreen.tsx` |
-| 20 | Tour Guide | `TourHomeScreen` displays `"<N> bookings"` instead of `"<N> guests"`. | `Tour Guide/TourHomeScreen.tsx` |
-| 21 | Tour Guide | Draft packages hide the pencil Edit icon on `Packages.tsx` (cannot edit drafts). | `Tour Guide/Packages.tsx` |
-| 24 | Tour Guide | `EditPackage` missing `id` causes infinite loading spinner. | `Tour Guide/EditPackage.tsx` |
+| 9 | Notifications | **FIXED** | `markRead` no longer decrements `unreadCount` for already-read items; `ActivitiesHome` now uses `useNotifications('activity')`. *(Mark All Read still marks all modules on backend.)* | `utils/notificationsStore.ts`, `ActivitiesHome.tsx` |
+| 10 | Hotel Rooms | **FIXED** | Typing `0` in `Available Units` now saves `0` instead of coercing to `1`; added upfront non-negative validation & friendly API error parsing. | `Booking/AddRoom.tsx`, `Booking/EditRoom.tsx` |
+| 11 | Shopping | **FIXED** | Category dropdown modal added to `EditShop.tsx`. | `Shopping/EditShop.tsx` |
+| 12 | Shopping | **FIXED** | `EditShop` Preview modal now renders actual `shopName` and `location` instead of hardcoded values. | `Shopping/EditShop.tsx` |
+| 13 | Shopping | **FIXED** | `EditShop` now shows alerts on blank name/category and failed save responses. | `Shopping/EditShop.tsx` |
+| 14 | Shopping | **FIXED** | Missing `id` query param now stops spinner, alerts, and calls `router.back()` on `EditShop`. | `Shopping/EditShop.tsx` |
+| 15 | Activities | **FIXED** | `Max Participants` input is now sanitized to digits only. | `Activities/NewActivity.tsx`, `UpdateActivity.tsx` |
+| 16 | Activities | **FIXED** | Appended `'11:59 PM'` to `TIMES` so selecting `'11:30 PM'` as Start Time still leaves a valid End Time slot. | `Activities/NewActivity.tsx`, `UpdateActivity.tsx` |
+| 17 | Activities | **FIXED** | List cards now check `difficulty === 'moderate' \|\| difficulty === 'medium'`. | `ActivitiesHome.tsx`, `ActiveActivities.tsx` |
+| 19 | Tour Guide | **FIXED** | `TourHomeScreen` fallback pickup location now displays `'Location not provided'` instead of `'111'`. | `Tour Guide/TourHomeScreen.tsx` |
+| 20 | Tour Guide | **FIXED** | `TourHomeScreen` now displays `"<N> guest(s)"` instead of `"<N> bookings"`. | `Tour Guide/TourHomeScreen.tsx` |
+| 21 | Tour Guide | **FIXED** | Pencil Edit button on `Packages.tsx` now stays visible for both `active` and `draft` packages. | `Tour Guide/Packages.tsx` |
+| 24 | Tour Guide | **FIXED** | `EditPackage` missing `id` now stops spinner, alerts, and calls `router.back()`. | `Tour Guide/EditPackage.tsx` |
 | 30 | Backend API | **FIXED** — Status PATCH endpoints now validate allowed enum values via DTOs, and `TourBooking` status enforces valid state transitions. | `rooms`, `shops`, `activities`, `tour-guide` |
 | 31 | Backend DTOs | **FIXED** — Added `@IsNotEmpty()`, `@Min()`, `@IsDateString()`, `@IsEmail()`, `UploadImageDto`, `UpdateAdminProfileDto`, `UpdateUserDto`, and role-escalation protection in `AdminUsersService.sync`. | Multiple DTO/service files |
-| 32 | Notifications | `useNotifications(module)` initializes `useState` from unfiltered cache and skips `fetchData()` when cache is non-empty (shows unfiltered items for up to 15s on mount); only `POST /public-tours/inquiries` auto-inserts into `TourNotification` (Booking/Shopping/Activities do not auto-create notifications yet). | `Frontend/src/utils/notificationsStore.ts`, `backend/src/tour-guide/tour-guide.service.ts` |
+| 32 | Notifications | **FIXED (partial)** | `useNotifications(module)` now initializes and syncs state filtered for the requested module immediately (no 15s unfiltered flash). *(Note: only `POST /public-tours/inquiries` auto-inserts into `TourNotification`.)* | `Frontend/src/utils/notificationsStore.ts`, `backend/src/tour-guide/tour-guide.service.ts` |
 | 34 | iOS / Metro | **FIXED** — `expo-image` on iOS double-encoded `%2F` as `%252F` in `unstable_path` for assets with spaces (`Roam Ceylon Logo.png`, `Cultural Triangle.png`), causing Metro `ENOENT .%2Fsrc%2Fassets`. Normalized via `enhanceMiddleware`. | `Frontend/metro.config.js` |
-| 35 | Backend Tests | `app.controller.spec.ts` fails Jest because `AppService` injects `PrismaService`, which is not mocked in the test module (`19/20` tests pass; `security.spec.ts` passes `19/19`). | `backend/src/app.controller.spec.ts` |
+| 35 | Backend Tests | **FIXED** — Mocked `PrismaService` in `app.controller.spec.ts`; all Jest suites now pass (`2/2` suites, `21/21` tests). | `backend/src/app.controller.spec.ts` |
 
 ### A.3 Unwired / Mock / Placeholder Screens Inventory
 - **Booking Module:** `AvailableRooms.tsx` (empty stub), `BookingManagement.tsx` (empty stub), `Calender.tsx` (hardcoded Oct 2026 mock), `GuestDetails.tsx` (hardcoded Eleanor Richards / USD mock), `GuestMessages.tsx` (hardcoded 3 mock threads), `BookingHomeScreen` Revenue card (hardcoded `Rs. 0`).
