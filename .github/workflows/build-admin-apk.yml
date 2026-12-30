@@ -1,0 +1,111 @@
+name: Build RoamCeylon Admin APK
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-admin-apk:
+    name: Build Admin Release APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    defaults:
+      run:
+        working-directory: RoamCeylonAdmin/Frontend
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+          cache-dependency-path: RoamCeylonAdmin/Frontend/package-lock.json
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "17"
+
+      - name: Setup Gradle caching
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Decode Android release keystore (if configured)
+        id: keystore
+        env:
+          ADMIN_ANDROID_KEYSTORE_BASE64: ${{ secrets.ADMIN_ANDROID_KEYSTORE_BASE64 }}
+          ADMIN_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ADMIN_ANDROID_KEYSTORE_PASSWORD }}
+          ADMIN_ANDROID_KEY_ALIAS: ${{ secrets.ADMIN_ANDROID_KEY_ALIAS }}
+          ADMIN_ANDROID_KEY_PASSWORD: ${{ secrets.ADMIN_ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$ADMIN_ANDROID_KEYSTORE_BASE64" ] && [ -n "$ADMIN_ANDROID_KEYSTORE_PASSWORD" ] && [ -n "$ADMIN_ANDROID_KEY_ALIAS" ] && [ -n "$ADMIN_ANDROID_KEY_PASSWORD" ]; then
+            echo "$ADMIN_ANDROID_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > "$RUNNER_TEMP/roamceylonadmin-release.jks"
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+            echo "Release keystore decoded."
+          else
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Release keystore secrets missing (need ADMIN_ANDROID_KEYSTORE_BASE64, ADMIN_ANDROID_KEYSTORE_PASSWORD, ADMIN_ANDROID_KEY_ALIAS, ADMIN_ANDROID_KEY_PASSWORD) — APK will be signed with the debug keystore."
+          fi
+
+      - name: Run Expo Prebuild (Android)
+        env:
+          EXPO_PUBLIC_API_URL: ${{ secrets.EXPO_PUBLIC_API_URL }}
+          EXPO_PUBLIC_NHOST_SUBDOMAIN: ${{ secrets.EXPO_PUBLIC_NHOST_SUBDOMAIN }}
+          EXPO_PUBLIC_NHOST_REGION: ${{ secrets.EXPO_PUBLIC_NHOST_REGION }}
+          EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN: ${{ secrets.EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN }}
+          EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: ${{ secrets.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID }}
+          EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID: ${{ secrets.EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID }}
+          EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID: ${{ secrets.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID }}
+        run: npx expo prebuild --platform android --clean --non-interactive
+
+      - name: Build Android Release APK
+        working-directory: RoamCeylonAdmin/Frontend/android
+        env:
+          RNMAPBOX_MAPS_DOWNLOAD_TOKEN: ${{ secrets.RNMAPBOX_MAPS_DOWNLOAD_TOKEN }}
+          EXPO_PUBLIC_API_URL: ${{ secrets.EXPO_PUBLIC_API_URL }}
+          EXPO_PUBLIC_NHOST_SUBDOMAIN: ${{ secrets.EXPO_PUBLIC_NHOST_SUBDOMAIN }}
+          EXPO_PUBLIC_NHOST_REGION: ${{ secrets.EXPO_PUBLIC_NHOST_REGION }}
+          EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN: ${{ secrets.EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN }}
+          EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: ${{ secrets.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID }}
+          EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID: ${{ secrets.EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID }}
+          EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID: ${{ secrets.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID }}
+          ORG_GRADLE_PROJECT_ROAMCEYLONADMIN_UPLOAD_STORE_FILE: ${{ steps.keystore.outputs.signed == 'true' && format('{0}/roamceylonadmin-release.jks', runner.temp) || '' }}
+          ORG_GRADLE_PROJECT_ROAMCEYLONADMIN_UPLOAD_STORE_PASSWORD: ${{ secrets.ADMIN_ANDROID_KEYSTORE_PASSWORD }}
+          ORG_GRADLE_PROJECT_ROAMCEYLONADMIN_UPLOAD_KEY_ALIAS: ${{ secrets.ADMIN_ANDROID_KEY_ALIAS }}
+          ORG_GRADLE_PROJECT_ROAMCEYLONADMIN_UPLOAD_KEY_PASSWORD: ${{ secrets.ADMIN_ANDROID_KEY_PASSWORD }}
+          ORG_GRADLE_PROJECT_ROAMCEYLONADMIN_VERSION_CODE: ${{ github.run_number }}
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease \
+            --no-daemon \
+            -PreactNativeArchitectures="arm64-v8a" \
+            -Dorg.gradle.jvmargs="-Xmx3072m -XX:MaxMetaspaceSize=768m"
+
+      - name: Verify APK output
+        working-directory: RoamCeylonAdmin/Frontend/android/app/build/outputs/apk/release
+        run: |
+          ls -lh app-release.apk
+          {
+            echo "### RoamCeylon Admin APK Build Summary"
+            echo "- **Package:** \`com.ideatech.roamceylonadmin\`"
+            echo "- **Version Code:** \`${{ github.run_number }}\`"
+            echo "- **Architecture:** \`arm64-v8a\`"
+            echo "- **Release Signed:** \`${{ steps.keystore.outputs.signed }}\`"
+            echo "- **Size:** $(du -h app-release.apk | cut -f1)"
+            echo "- **SHA-256:** \`$(sha256sum app-release.apk | cut -d' ' -f1)\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: RoamCeylonAdmin-release-v${{ github.run_number }}-arm64-v8a
+          path: RoamCeylonAdmin/Frontend/android/app/build/outputs/apk/release/app-release.apk
+          retention-days: 14

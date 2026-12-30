@@ -39,7 +39,8 @@
       "expo-secure-store",
       "expo-web-browser",
       "@rnmapbox/maps",
-      "@react-native-community/datetimepicker"
+      "@react-native-community/datetimepicker",
+      "./plugins/withReleaseSigning"
     ],
     "experiments": {
       "typedRoutes": true,
