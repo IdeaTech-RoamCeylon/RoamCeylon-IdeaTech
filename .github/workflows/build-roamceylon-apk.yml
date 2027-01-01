@@ -1,0 +1,181 @@
+name: Build RoamCeylon Android (APK / AAB)
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_format:
+        description: "Output format (aab = Google Play Store, apk = direct install)"
+        required: true
+        type: choice
+        default: "aab"
+        options:
+          - "aab"
+          - "apk"
+      version_code:
+        description: "Optional versionCode override (leave blank to use GitHub run number)"
+        required: false
+        type: string
+        default: ""
+
+jobs:
+  build-roamceylon-apk:
+    name: Build RoamCeylon Release (${{ inputs.build_format }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    defaults:
+      run:
+        working-directory: RoamCeylon
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve build configuration
+        id: config
+        env:
+          BUILD_FORMAT: ${{ inputs.build_format }}
+          VERSION_CODE_INPUT: ${{ inputs.version_code }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          if [ -n "$VERSION_CODE_INPUT" ]; then
+            if ! echo "$VERSION_CODE_INPUT" | grep -Eq '^[1-9][0-9]*$'; then
+              echo "::error::version_code must be a positive integer (got '$VERSION_CODE_INPUT')."
+              exit 1
+            fi
+            VERSION_CODE="$VERSION_CODE_INPUT"
+          else
+            VERSION_CODE="$RUN_NUMBER"
+          fi
+
+          if [ "$BUILD_FORMAT" = "aab" ]; then
+            echo "gradle_task=bundleRelease" >> "$GITHUB_OUTPUT"
+            echo "architectures=armeabi-v7a,arm64-v8a" >> "$GITHUB_OUTPUT"
+            echo "output_rel=app/build/outputs/bundle/release/app-release.aab" >> "$GITHUB_OUTPUT"
+            echo "output_file=app-release.aab" >> "$GITHUB_OUTPUT"
+          else
+            echo "gradle_task=assembleRelease" >> "$GITHUB_OUTPUT"
+            echo "architectures=arm64-v8a" >> "$GITHUB_OUTPUT"
+            echo "output_rel=app/build/outputs/apk/release/app-release.apk" >> "$GITHUB_OUTPUT"
+            echo "output_file=app-release.apk" >> "$GITHUB_OUTPUT"
+          fi
+
+          echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
+          echo "Format=$BUILD_FORMAT VersionCode=$VERSION_CODE"
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+          cache-dependency-path: RoamCeylon/package-lock.json
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "17"
+
+      - name: Setup Gradle caching
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Decode Android release keystore (if configured)
+        id: keystore
+        env:
+          BUILD_FORMAT: ${{ inputs.build_format }}
+          ROAMCEYLON_ANDROID_KEYSTORE_BASE64: ${{ secrets.ROAMCEYLON_ANDROID_KEYSTORE_BASE64 }}
+          ROAMCEYLON_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ROAMCEYLON_ANDROID_KEYSTORE_PASSWORD }}
+          ROAMCEYLON_ANDROID_KEY_ALIAS: ${{ secrets.ROAMCEYLON_ANDROID_KEY_ALIAS }}
+          ROAMCEYLON_ANDROID_KEY_PASSWORD: ${{ secrets.ROAMCEYLON_ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$ROAMCEYLON_ANDROID_KEYSTORE_BASE64" ] && [ -n "$ROAMCEYLON_ANDROID_KEYSTORE_PASSWORD" ] && [ -n "$ROAMCEYLON_ANDROID_KEY_ALIAS" ] && [ -n "$ROAMCEYLON_ANDROID_KEY_PASSWORD" ]; then
+            echo "$ROAMCEYLON_ANDROID_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > "$RUNNER_TEMP/roamceylon-release.jks"
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+            echo "Release keystore decoded."
+          elif [ "$BUILD_FORMAT" = "aab" ]; then
+            echo "::error::AAB builds for Google Play MUST be signed with your release keystore. Missing one or more ROAMCEYLON_ANDROID_KEYSTORE_* secrets."
+            exit 1
+          else
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Release keystore secrets missing (need ROAMCEYLON_ANDROID_KEYSTORE_BASE64, ROAMCEYLON_ANDROID_KEYSTORE_PASSWORD, ROAMCEYLON_ANDROID_KEY_ALIAS, ROAMCEYLON_ANDROID_KEY_PASSWORD) — APK will be signed with the debug keystore."
+          fi
+
+      - name: Run Expo Prebuild (Android)
+        env:
+          EXPO_PUBLIC_API_URL: ${{ secrets.ROAMCEYLON_API_URL || secrets.EXPO_PUBLIC_API_URL }}
+          EXPO_PUBLIC_NHOST_SUBDOMAIN: ${{ secrets.EXPO_PUBLIC_NHOST_SUBDOMAIN }}
+          EXPO_PUBLIC_NHOST_REGION: ${{ secrets.EXPO_PUBLIC_NHOST_REGION }}
+          EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN: ${{ secrets.EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN }}
+          EXPO_PUBLIC_GOOGLE_CLIENT_ID: ${{ secrets.EXPO_PUBLIC_GOOGLE_CLIENT_ID }}
+          EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: ${{ secrets.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID }}
+          EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID: ${{ secrets.EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID }}
+          EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID: ${{ secrets.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID }}
+        run: npx expo prebuild --platform android --clean --non-interactive
+
+      - name: Build Android Release (${{ inputs.build_format }})
+        working-directory: RoamCeylon/android
+        env:
+          RNMAPBOX_MAPS_DOWNLOAD_TOKEN: ${{ secrets.RNMAPBOX_MAPS_DOWNLOAD_TOKEN }}
+          EXPO_PUBLIC_API_URL: ${{ secrets.ROAMCEYLON_API_URL || secrets.EXPO_PUBLIC_API_URL }}
+          EXPO_PUBLIC_NHOST_SUBDOMAIN: ${{ secrets.EXPO_PUBLIC_NHOST_SUBDOMAIN }}
+          EXPO_PUBLIC_NHOST_REGION: ${{ secrets.EXPO_PUBLIC_NHOST_REGION }}
+          EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN: ${{ secrets.EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN }}
+          EXPO_PUBLIC_GOOGLE_CLIENT_ID: ${{ secrets.EXPO_PUBLIC_GOOGLE_CLIENT_ID }}
+          EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: ${{ secrets.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID }}
+          EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID: ${{ secrets.EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID }}
+          EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID: ${{ secrets.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID }}
+          ORG_GRADLE_PROJECT_ROAMCEYLON_UPLOAD_STORE_FILE: ${{ steps.keystore.outputs.signed == 'true' && format('{0}/roamceylon-release.jks', runner.temp) || '' }}
+          ORG_GRADLE_PROJECT_ROAMCEYLON_UPLOAD_STORE_PASSWORD: ${{ secrets.ROAMCEYLON_ANDROID_KEYSTORE_PASSWORD }}
+          ORG_GRADLE_PROJECT_ROAMCEYLON_UPLOAD_KEY_ALIAS: ${{ secrets.ROAMCEYLON_ANDROID_KEY_ALIAS }}
+          ORG_GRADLE_PROJECT_ROAMCEYLON_UPLOAD_KEY_PASSWORD: ${{ secrets.ROAMCEYLON_ANDROID_KEY_PASSWORD }}
+          ORG_GRADLE_PROJECT_ROAMCEYLON_VERSION_CODE: ${{ steps.config.outputs.version_code }}
+        run: |
+          chmod +x gradlew
+          ./gradlew "${{ steps.config.outputs.gradle_task }}" \
+            --no-daemon \
+            -PreactNativeArchitectures="${{ steps.config.outputs.architectures }}" \
+            -Pandroid.enableMinifyInReleaseBuilds=true \
+            -Pandroid.enableShrinkResourcesInReleaseBuilds=true \
+            -Dorg.gradle.jvmargs="-Xmx3072m -XX:MaxMetaspaceSize=768m"
+
+      - name: Verify build output
+        working-directory: RoamCeylon/android
+        env:
+          OUTPUT_REL: ${{ steps.config.outputs.output_rel }}
+          BUILD_FORMAT: ${{ inputs.build_format }}
+          ARCHITECTURES: ${{ steps.config.outputs.architectures }}
+          VERSION_CODE: ${{ steps.config.outputs.version_code }}
+          SIGNED: ${{ steps.keystore.outputs.signed }}
+        run: |
+          ls -lh "$OUTPUT_REL"
+          {
+            echo "### RoamCeylon Android Build Summary"
+            echo "- **Format:** \`$BUILD_FORMAT\`"
+            echo "- **Package:** \`com.ideatech.roamceylon\`"
+            echo "- **Version Code:** \`$VERSION_CODE\`"
+            echo "- **Architectures:** \`$ARCHITECTURES\`"
+            echo "- **Release Signed:** \`$SIGNED\`"
+            echo "- **R8 Minify & Obfuscation:** \`enabled\`"
+            echo "- **Size:** $(du -h "$OUTPUT_REL" | cut -f1)"
+            echo "- **SHA-256:** \`$(sha256sum "$OUTPUT_REL" | cut -d' ' -f1)\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: RoamCeylon-release-v${{ steps.config.outputs.version_code }}-${{ inputs.build_format }}
+          path: RoamCeylon/android/${{ steps.config.outputs.output_rel }}
+          retention-days: 14
+
+      - name: Upload R8 mapping file (for crash deobfuscation)
+        uses: actions/upload-artifact@v4
+        with:
+          name: RoamCeylon-mapping-v${{ steps.config.outputs.version_code }}-${{ inputs.build_format }}
+          path: RoamCeylon/android/app/build/outputs/mapping/release/mapping.txt
+          if-no-files-found: ignore
+          retention-days: 14
