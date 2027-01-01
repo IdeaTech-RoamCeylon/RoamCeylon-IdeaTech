@@ -137,6 +137,8 @@ jobs:
           ./gradlew "${{ steps.config.outputs.gradle_task }}" \
             --no-daemon \
             -PreactNativeArchitectures="${{ steps.config.outputs.architectures }}" \
+            -Pandroid.enableMinifyInReleaseBuilds=true \
+            -Pandroid.enableShrinkResourcesInReleaseBuilds=true \
             -Dorg.gradle.jvmargs="-Xmx3072m -XX:MaxMetaspaceSize=768m"
 
       - name: Verify build output
@@ -156,6 +158,7 @@ jobs:
             echo "- **Version Code:** \`$VERSION_CODE\`"
             echo "- **Architectures:** \`$ARCHITECTURES\`"
             echo "- **Release Signed:** \`$SIGNED\`"
+            echo "- **R8 Minify & Obfuscation:** \`enabled\`"
             echo "- **Size:** $(du -h "$OUTPUT_REL" | cut -f1)"
             echo "- **SHA-256:** \`$(sha256sum "$OUTPUT_REL" | cut -d' ' -f1)\`"
           } >> "$GITHUB_STEP_SUMMARY"
@@ -165,4 +168,12 @@ jobs:
         with:
           name: RoamCeylonAdmin-release-v${{ steps.config.outputs.version_code }}-${{ inputs.build_format }}
           path: RoamCeylonAdmin/Frontend/android/${{ steps.config.outputs.output_rel }}
+          retention-days: 14
+
+      - name: Upload R8 mapping file (for crash deobfuscation)
+        uses: actions/upload-artifact@v4
+        with:
+          name: RoamCeylonAdmin-mapping-v${{ steps.config.outputs.version_code }}-${{ inputs.build_format }}
+          path: RoamCeylonAdmin/Frontend/android/app/build/outputs/mapping/release/mapping.txt
+          if-no-files-found: ignore
           retention-days: 14
