@@ -256,7 +256,7 @@ const ProfileSetupScreen = () => {
 
                 {renderInputCard(
                   'PHONE NUMBER',
-                  '+94 77 123 4567',
+                  '077 123 4567',
                   phoneNumber,
                   setPhoneNumber,
                   'phone-outline',

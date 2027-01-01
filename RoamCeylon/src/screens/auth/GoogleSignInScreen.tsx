@@ -9,6 +9,7 @@ import * as SecureStore from 'expo-secure-store';
 let GoogleSignin: any = {
   hasPlayServices: async () => {},
   signIn: async () => ({}),
+  signOut: async () => {},
 };
 let statusCodes: any = {};
 
@@ -42,6 +43,13 @@ const GoogleSignInScreen = () => {
   const handleSignIn = async () => {
     try {
       await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
+
+      // Clear any cached Google account selection so the account picker always shows
+      try {
+        await GoogleSignin.signOut();
+      } catch {
+        // Ignore if no previous Google session is cached
+      }
 
       const userInfo = await GoogleSignin.signIn();
 
